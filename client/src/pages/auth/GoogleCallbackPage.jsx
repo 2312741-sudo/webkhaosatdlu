@@ -174,12 +174,6 @@ export default function GoogleCallbackPage() {
                 🔄 Thử kết nối lại
               </button>
               <button
-                onClick={() => navigate('/login?googleDirect=1')}
-                className="w-full py-2.5 px-4 rounded-xl border border-dlu-primary text-dlu-primary bg-blue-50/50 text-xs font-bold hover:bg-blue-50 transition cursor-pointer active:scale-95"
-              >
-                Nhập trực tiếp Email Google DLU (@dlu.edu.vn)
-              </button>
-              <button
                 onClick={() => navigate('/login')}
                 className="w-full py-2.5 px-4 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50 transition cursor-pointer"
               >

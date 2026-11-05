@@ -12,6 +12,8 @@ const responseRoutes = require('./routes/responseRoutes');
 const analyticsRoutes = require('./routes/analyticsRoutes');
 const reportRoutes = require('./routes/reportRoutes');
 const userRoutes = require('./routes/userRoutes');
+const reminderRoutes = require('./routes/reminderRoutes');
+const emailReminderService = require('./services/emailReminderService');
 
 // Kiểm tra cấu hình JWT_SECRET ngay khi khởi động (dừng server ở production nếu thiếu)
 require('./config/jwt');
@@ -99,6 +101,7 @@ app.use('/api/responses', responseRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/reminders', reminderRoutes);
 
 // Central Error Handler
 app.use(errorHandler);
@@ -106,7 +109,12 @@ app.use(errorHandler);
 // Khởi tạo CSDL và khởi động Server
 initSchema();
 
-app.listen(PORT, () => {
-  console.log(`🚀 Server DLU Survey API đang chạy tại: http://localhost:${PORT}`);
-  console.log(`📚 Sẵn sàng phục vụ các Module 1 -> Module 6.`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`🚀 Server DLU Survey API đang chạy tại: http://localhost:${PORT}`);
+    console.log(`📚 Sẵn sàng phục vụ các Module 1 -> Module 6.`);
+    emailReminderService.startScheduler();
+  });
+}
+
+module.exports = app;

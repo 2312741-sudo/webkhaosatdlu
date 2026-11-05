@@ -12,16 +12,16 @@ import {
   CheckCircle2, 
   Building2, 
   HelpCircle,
-  Sparkles,
-  User,
-  GraduationCap,
   Edit3,
-  AlertCircle
+  AlertCircle,
+  Bell,
+  Mail
 } from 'lucide-react';
 
 export default function StudentSurveysPage() {
   const { user } = useAuth();
   const [surveys, setSurveys] = useState([]);
+  const [reminderData, setReminderData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('ALL');
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
@@ -39,10 +39,68 @@ export default function StudentSurveysPage() {
       }
     } catch (error) {
       console.error('Lỗi lấy danh sách khảo sát sinh viên:', error);
+    }
+
+    try {
+      const remRes = await api.get('/reminders/my');
+      if (remRes.data?.success) {
+        setReminderData(remRes.data.data);
+      }
+    } catch (remError) {
+      // Degrade gracefully if /reminders/my is unavailable
+      console.debug('Thông tin nhắc hạn tự động:', remError?.message);
     } finally {
       setLoading(false);
     }
   };
+
+  // Tính toán danh sách khảo sát chưa nộp cần nhắc hạn
+  const getDeadlineAlerts = () => {
+    const now = Date.now();
+    const pendingWithDeadline = surveys
+      .filter((s) => !s.has_submitted && s.status === 'PUBLISHED' && s.end_time)
+      .map((s) => {
+        const endMs = new Date(s.end_time).getTime();
+        const diffHours = Math.max(0, Math.round((endMs - now) / (1000 * 60 * 60)));
+        const diffDays = Math.floor(diffHours / 24);
+        const isExpiringSoon = s.is_expiring_soon || diffHours <= 72;
+
+        // Kiểm tra xem có log email từ reminderData không
+        const logs = Array.isArray(reminderData?.reminders)
+          ? reminderData.reminders
+          : Array.isArray(reminderData)
+          ? reminderData
+          : [];
+        const matchedLog = logs.find(
+          (r) => Number(r.survey_id || r.id) === Number(s.id)
+        );
+
+        let remainingLabel = '';
+        if (diffHours <= 0) {
+          remainingLabel = 'Hết hạn hôm nay';
+        } else if (diffHours < 24) {
+          remainingLabel = `Sắp hết hạn: còn ${diffHours} giờ`;
+        } else if (diffDays <= 3) {
+          remainingLabel = `Sắp hết hạn: còn ${diffDays} ngày (${diffHours} giờ)`;
+        } else {
+          remainingLabel = `Còn ${diffDays} ngày (Hạn: ${new Date(s.end_time).toLocaleDateString('vi-VN')})`;
+        }
+
+        return {
+          ...s,
+          diffHours,
+          isExpiringSoon,
+          remainingLabel,
+          reminderSentCount: matchedLog?.reminder_count || s.reminder_count || 1,
+          lastRemindedAt: matchedLog?.sent_at || matchedLog?.last_reminded_at || null
+        };
+      })
+      .sort((a, b) => a.diffHours - b.diffHours);
+
+    return pendingWithDeadline;
+  };
+
+  const deadlineAlerts = getDeadlineAlerts();
 
   const filteredSurveys = surveys.filter((s) => {
     if (filter === 'PENDING') return !s.has_submitted && s.status === 'PUBLISHED';
@@ -86,6 +144,81 @@ export default function StudentSurveysPage() {
               <Edit3 className="w-3.5 h-3.5 text-dlu-accent" />
               <span>Cập nhật Họ & Tên ngay</span>
             </button>
+          </div>
+        )}
+
+        {/* Deadline Reminder & Email Notification Banner */}
+        {!loading && deadlineAlerts.length > 0 && (
+          <div className="mb-8 bg-gradient-to-r from-amber-50 via-orange-50/70 to-amber-50 border-2 border-amber-300/80 rounded-3xl p-5 sm:p-6 shadow-sm">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-amber-200/80">
+              <div className="flex items-start sm:items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-amber-500 text-white flex items-center justify-center flex-shrink-0 shadow-sm">
+                  <Bell className="w-5 h-5 animate-bounce" />
+                </div>
+                <div>
+                  <h2 className="text-sm sm:text-base font-extrabold text-amber-950 flex flex-wrap items-center gap-2">
+                    <span>🔔 Nhắc hạn Khảo sát & Thông báo Email (@dlu.edu.vn)</span>
+                    <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-rose-600 text-white">
+                      {deadlineAlerts.length} khảo sát chưa hoàn thành
+                    </span>
+                  </h2>
+                  <p className="text-xs text-amber-900/90 mt-0.5 flex flex-wrap items-center gap-1.5">
+                    <Mail className="w-3.5 h-3.5 text-amber-700 inline" />
+                    <span>
+                      Hệ thống tự động gửi email nhắc hạn đến hộp thư trường{' '}
+                      <strong className="font-mono underline">{user?.email || 'student@dlu.edu.vn'}</strong> đối với các khảo sát sắp đến hạn đóng.
+                    </span>
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              {deadlineAlerts.map((item) => (
+                <div
+                  key={item.id}
+                  className="bg-white/95 rounded-2xl p-4 border border-amber-200 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm hover:border-dlu-primary/40 transition"
+                >
+                  <div className="space-y-1.5 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${
+                          item.isExpiringSoon
+                            ? 'bg-rose-100 text-rose-800 border border-rose-200'
+                            : 'bg-amber-100 text-amber-900 border border-amber-200'
+                        }`}
+                      >
+                        <Clock className="w-3 h-3" />
+                        <span>{item.remainingLabel}</span>
+                      </span>
+
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                        <Mail className="w-3 h-3 text-emerald-600" />
+                        <span>Đã gửi thông báo qua {user?.email || '@dlu.edu.vn'}</span>
+                      </span>
+                    </div>
+
+                    <h3 className="text-sm font-bold text-slate-900">
+                      {item.title}
+                    </h3>
+
+                    <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-3">
+                      <span>Đơn vị: <strong className="text-slate-700">{item.faculty_name || 'Trường Đại học Đà Lạt'}</strong></span>
+                      <span>•</span>
+                      <span>Hạn chót: <strong className="text-rose-700">{new Date(item.end_time).toLocaleString('vi-VN')}</strong></span>
+                    </div>
+                  </div>
+
+                  <Link
+                    to={`/survey/${item.access_token || item.id}`}
+                    className="px-4 py-2.5 rounded-xl bg-dlu-primary hover:bg-dlu-hover text-white text-xs font-bold shadow flex items-center justify-center gap-2 flex-shrink-0 transition group"
+                  >
+                    <span>Làm khảo sát ngay</span>
+                    <ArrowRight className="w-4 h-4 text-dlu-accent group-hover:translate-x-0.5 transition" />
+                  </Link>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 

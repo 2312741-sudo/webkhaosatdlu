@@ -178,7 +178,7 @@ class AnalyticsService {
         };
       } else if (q.question_type === 'TEXT') {
         const answers = db.query(`
-          SELECT a.text_answer, sr.submitted_at, u.class_name, u.academic_year
+          SELECT a.text_answer, sr.submitted_at, sr.is_anonymous, u.full_name, u.student_code, u.class_name, u.academic_year
           FROM answers a
           JOIN survey_responses sr ON a.response_id = sr.id
           LEFT JOIN users u ON sr.student_id = u.id
@@ -186,9 +186,22 @@ class AnalyticsService {
           ORDER BY sr.submitted_at DESC
         `, [q.id, ...responseIds]);
 
-        qData.total_answers = answers.length;
+        const formattedTextResponses = answers.map(a => {
+          const isAnon = Boolean(survey.is_anonymous || a.is_anonymous);
+          return {
+            text_answer: a.text_answer,
+            submitted_at: a.submitted_at,
+            is_anonymous: isAnon,
+            full_name: isAnon ? 'Sinh viên Ẩn danh' : (a.full_name || 'Sinh viên'),
+            student_code: isAnon ? 'Ẩn danh' : (a.student_code || 'N/A'),
+            class_name: isAnon ? 'Ẩn danh' : (a.class_name || '-'),
+            academic_year: isAnon ? 'Ẩn danh' : (a.academic_year || '-')
+          };
+        });
+
+        qData.total_answers = formattedTextResponses.length;
         qData.stats = {
-          text_responses: answers
+          text_responses: formattedTextResponses
         };
       }
 
@@ -228,10 +241,29 @@ class AnalyticsService {
       [surveyId]
     ).map(c => c.class_name);
 
+    const anonymousResponses = responses.filter(r => Boolean(survey.is_anonymous || r.is_anonymous)).length;
+    const publicResponses = totalResponses - anonymousResponses;
+
+    const respondents = responses.map(r => {
+      const isAnon = Boolean(survey.is_anonymous || r.is_anonymous);
+      return {
+        id: r.id,
+        is_anonymous: isAnon,
+        student_code: isAnon ? 'Ẩn danh' : (r.student_code || 'N/A'),
+        full_name: isAnon ? 'Sinh viên Ẩn danh' : (r.full_name || 'Sinh viên'),
+        class_name: isAnon ? 'Ẩn danh' : (r.class_name || '-'),
+        academic_year: isAnon ? 'Ẩn danh' : (r.academic_year || '-'),
+        submitted_at: r.submitted_at,
+        completion_time_seconds: r.completion_time_seconds
+      };
+    });
+
     return {
       survey,
       summary: {
         total_responses: totalResponses,
+        anonymous_responses: anonymousResponses,
+        public_responses: publicResponses,
         avg_completion_time_minutes: avgTimeMinutes,
         overall_satisfaction_score: overallScore
       },
@@ -239,6 +271,7 @@ class AnalyticsService {
       class_distribution: classDistribution,
       timeline,
       available_classes: availableClasses,
+      respondents,
       questions: questionAnalytics
     };
   }

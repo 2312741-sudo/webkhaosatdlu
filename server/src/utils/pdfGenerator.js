@@ -58,7 +58,7 @@ async function generateSurveyPdf(surveyId) {
     doc.fontSize(9.5).font(fontRegular).fillColor('#222222');
     doc.text(`• Đơn vị tổ chức: ${survey.faculty_name || 'Toàn trường'}`);
     doc.text(`• Người lập khảo sát: ${survey.creator_name || 'Cán bộ khảo sát'}`);
-    doc.text(`• Tổng số lượt sinh viên tham gia: ${summary.total_responses} lượt phản hồi`);
+    doc.text(`• Tổng số lượt sinh viên tham gia: ${summary.total_responses} lượt phản hồi (Công khai: ${summary.public_responses || 0}, Ẩn danh: ${summary.anonymous_responses || 0})`);
     doc.text(`• Điểm đánh giá hài lòng trung bình: ${summary.overall_satisfaction_score} / 5.0 ⭐`);
     doc.text(`• Thời gian làm bài trung bình: ${summary.avg_completion_time_minutes} phút`);
     doc.text(`• Thời điểm xuất báo cáo: ${new Date().toLocaleString('vi-VN')}`);

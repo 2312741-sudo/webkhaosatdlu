@@ -79,6 +79,7 @@ function initSchema() {
       submitted_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       completion_time_seconds INTEGER DEFAULT 0,
       ip_address TEXT,
+      is_anonymous INTEGER DEFAULT 0,
       UNIQUE(survey_id, student_id)
     );
 
@@ -104,6 +105,21 @@ function initSchema() {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
+    -- 10. Bảng Nhắc nhở Email Khảo sát (Email Reminders)
+    CREATE TABLE IF NOT EXISTS email_reminders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      survey_id INTEGER NOT NULL REFERENCES surveys(id) ON DELETE CASCADE,
+      student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      recipient_email TEXT NOT NULL,
+      student_name TEXT,
+      subject TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'SENT' CHECK(status IN ('SENT', 'SIMULATED', 'FAILED')),
+      trigger_type TEXT NOT NULL DEFAULT 'AUTO_CRON' CHECK(trigger_type IN ('AUTO_CRON', 'MANUAL_STAFF')),
+      preview_url TEXT,
+      error_message TEXT,
+      sent_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
     -- Tạo Index tăng tốc truy vấn thống kê và tìm kiếm
     CREATE INDEX IF NOT EXISTS idx_surveys_status ON surveys(status);
     CREATE INDEX IF NOT EXISTS idx_surveys_created_by ON surveys(created_by);
@@ -112,9 +128,13 @@ function initSchema() {
     CREATE INDEX IF NOT EXISTS idx_responses_student ON survey_responses(student_id);
     CREATE INDEX IF NOT EXISTS idx_answers_response ON answers(response_id);
     CREATE INDEX IF NOT EXISTS idx_answers_question ON answers(question_id);
+    CREATE INDEX IF NOT EXISTS idx_reminders_survey_student ON email_reminders(survey_id, student_id);
   `;
 
   db.exec(schemaSql);
+  try {
+    db.exec('ALTER TABLE survey_responses ADD COLUMN is_anonymous INTEGER DEFAULT 0;');
+  } catch (_) {}
   console.log('✅ Database schema initialized successfully.');
 }
 

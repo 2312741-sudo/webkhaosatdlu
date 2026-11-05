@@ -149,10 +149,11 @@ async function generateSurveyExcel(surveyId) {
 
   // Load all answers for this survey
   for (const resp of responses) {
-    const studentCode = survey.is_anonymous ? 'Ẩn danh' : (resp.student_code || 'Khách');
-    const fullName = survey.is_anonymous ? 'Ẩn danh' : (resp.full_name || 'Khách');
-    const className = survey.is_anonymous ? 'Ẩn danh' : (resp.class_name || '-');
-    const academicYear = survey.is_anonymous ? 'Ẩn danh' : (resp.academic_year || '-');
+    const isAnon = Boolean(survey.is_anonymous || resp.is_anonymous);
+    const studentCode = isAnon ? 'Ẩn danh' : (resp.student_code || 'Khách');
+    const fullName = isAnon ? 'Ẩn danh' : (resp.full_name || 'Khách');
+    const className = isAnon ? 'Ẩn danh' : (resp.class_name || '-');
+    const academicYear = isAnon ? 'Ẩn danh' : (resp.academic_year || '-');
 
     const rowData = [
       resp.id,

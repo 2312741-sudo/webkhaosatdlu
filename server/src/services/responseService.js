@@ -63,19 +63,31 @@ class ResponseService {
              f.code as faculty_code,
              (SELECT COUNT(*) FROM questions q WHERE q.survey_id = s.id) as question_count,
              (SELECT id FROM survey_responses sr WHERE sr.survey_id = s.id AND sr.student_id = ?) as response_id,
-             (SELECT submitted_at FROM survey_responses sr WHERE sr.survey_id = s.id AND sr.student_id = ?) as student_submitted_at
+             (SELECT submitted_at FROM survey_responses sr WHERE sr.survey_id = s.id AND sr.student_id = ?) as student_submitted_at,
+             (SELECT is_anonymous FROM survey_responses sr WHERE sr.survey_id = s.id AND sr.student_id = ?) as submitted_anonymous
       FROM surveys s
       JOIN users u ON s.created_by = u.id
       LEFT JOIN faculties f ON s.faculty_id = f.id
       WHERE s.status IN ('PUBLISHED', 'CLOSED')
       ORDER BY s.created_at DESC
-    `, [studentId, studentId]);
+    `, [studentId, studentId, studentId]);
 
     // Lọc theo đối tượng áp dụng (Target Filters)
     const eligibleSurveys = [];
     for (const survey of surveys) {
       if (this.isStudentEligible(survey.id, profile)) {
         survey.has_submitted = !!survey.response_id;
+        const hoursRemaining = survey.end_time
+          ? Math.round((new Date(survey.end_time).getTime() - Date.now()) / 3600000)
+          : null;
+        survey.hours_remaining = hoursRemaining;
+        survey.is_expiring_soon = Boolean(
+          survey.status === 'PUBLISHED' &&
+          !survey.has_submitted &&
+          hoursRemaining !== null &&
+          hoursRemaining > 0 &&
+          hoursRemaining <= 72
+        );
         eligibleSurveys.push(survey);
       }
     }
@@ -277,17 +289,24 @@ class ResponseService {
     const cleanAnswers = this.validateAnswers(surveyId, answers);
     const completionSeconds = Math.max(0, Math.min(Number.parseInt(completion_time_seconds, 10) || 0, 24 * 60 * 60));
 
+    // Cho phép sinh viên tự chọn nộp ẩn danh hoặc công khai danh tính (hoặc bắt buộc ẩn danh nếu khảo sát cấu hình is_anonymous)
+    const isResponseAnonymous = survey.is_anonymous
+      ? 1
+      : ((answersData && answersData.is_anonymous !== undefined && answersData.is_anonymous !== null)
+        ? (answersData.is_anonymous ? 1 : 0)
+        : 0);
+
     // Khảo sát ẩn danh: không lưu IP để không thể truy ngược người trả lời
-    const storedIp = survey.is_anonymous ? null : (ipAddress || null);
+    const storedIp = isResponseAnonymous === 1 ? null : (ipAddress || null);
 
     // Thực hiện lưu toàn bộ câu trả lời trong một Transaction
     let responseId;
     try {
       responseId = db.transaction((tx) => {
         const res = tx.run(`
-          INSERT INTO survey_responses (survey_id, student_id, completion_time_seconds, ip_address)
-          VALUES (?, ?, ?, ?)
-        `, [surveyId, studentId, completionSeconds, storedIp]);
+          INSERT INTO survey_responses (survey_id, student_id, completion_time_seconds, ip_address, is_anonymous)
+          VALUES (?, ?, ?, ?, ?)
+        `, [surveyId, studentId, completionSeconds, storedIp, isResponseAnonymous]);
 
         const respId = res.lastInsertRowid;
 
@@ -310,8 +329,8 @@ class ResponseService {
       throw error;
     }
 
-    if (survey.is_anonymous) {
-      logAction(studentId, 'SUBMIT_RESPONSE', 'SURVEY', surveyId, `Sinh viên nộp câu trả lời cho khảo sát ẩn danh ID ${surveyId}`);
+    if (isResponseAnonymous) {
+      logAction(studentId, 'SUBMIT_RESPONSE', 'SURVEY', surveyId, `Sinh viên nộp câu trả lời ẩn danh cho khảo sát ID ${surveyId}`);
     } else {
       logAction(studentId, 'SUBMIT_RESPONSE', 'SURVEY_RESPONSE', responseId, `Sinh viên nộp câu trả lời cho khảo sát ID ${surveyId}`);
     }
@@ -319,7 +338,8 @@ class ResponseService {
     return {
       success: true,
       message: 'Cảm ơn bạn đã tham gia khảo sát! Ý kiến phản hồi của bạn đã được ghi nhận thành công.',
-      responseId
+      responseId,
+      isAnonymous: Boolean(isResponseAnonymous)
     };
   }
 }

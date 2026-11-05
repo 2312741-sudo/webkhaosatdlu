@@ -1,11 +1,12 @@
 import React from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
-import { CheckCircle2, Home, ClipboardList, Sparkles } from 'lucide-react';
+import { CheckCircle2, Home, ClipboardList, Sparkles, EyeOff, UserCheck } from 'lucide-react';
 
 export default function SurveySuccessPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const surveyTitle = location.state?.surveyTitle || 'Khảo sát sinh viên';
+  const isAnonymous = Boolean(location.state?.isAnonymous);
 
   return (
     <div className="min-h-[calc(100vh-140px)] flex items-center justify-center py-12 px-4 bg-slate-50">
@@ -25,9 +26,28 @@ export default function SurveySuccessPage() {
           Cảm ơn bạn đã tham gia khảo sát!
         </h2>
 
-        <p className="text-xs sm:text-sm text-slate-500 mb-6 leading-relaxed">
+        <p className="text-xs sm:text-sm text-slate-500 mb-4 leading-relaxed">
           Ý kiến phản hồi cho bài khảo sát <strong>"{surveyTitle}"</strong> đã được lưu trữ an toàn vào cơ sở dữ liệu. Đóng góp của bạn giúp xây dựng Trường Đại học Đà Lạt ngày càng phát triển!
         </p>
+
+        {/* Identity Mode Badge */}
+        <div className={`p-3.5 rounded-2xl border text-xs mb-6 flex items-center justify-center gap-2 font-bold ${
+          isAnonymous
+            ? 'bg-slate-900 text-amber-300 border-slate-800'
+            : 'bg-dlu-light/70 text-dlu-primary border-dlu-primary/20'
+        }`}>
+          {isAnonymous ? (
+            <>
+              <EyeOff className="w-4 h-4 text-amber-400 flex-shrink-0" />
+              <span>Đã ghi nhận ở Chế độ Ẩn danh hoàn toàn</span>
+            </>
+          ) : (
+            <>
+              <UserCheck className="w-4 h-4 text-dlu-primary flex-shrink-0" />
+              <span>Đã ghi nhận ở Chế độ Công khai danh tính</span>
+            </>
+          )}
+        </div>
 
         <div className="flex flex-col sm:flex-row gap-3">
           <Link

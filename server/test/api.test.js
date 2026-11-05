@@ -6,6 +6,7 @@ const questionService = require('../src/services/questionService');
 const responseService = require('../src/services/responseService');
 const analyticsService = require('../src/services/analyticsService');
 const userService = require('../src/services/userService');
+const emailReminderService = require('../src/services/emailReminderService');
 const { generateSurveyExcel } = require('../src/utils/excelGenerator');
 const { generateSurveyPdf } = require('../src/utils/pdfGenerator');
 const db = require('../src/config/db');
@@ -251,15 +252,43 @@ async function runTests() {
   const anonRow = db.get('SELECT ip_address FROM survey_responses WHERE id = ?', [anonResult.responseId]);
   assert.strictEqual(anonRow.ip_address, null, 'Khảo sát ẩn danh không được lưu IP');
   console.log('  - Khảo sát ẩn danh không lưu địa chỉ IP');
+
+  // Sinh viên tự chọn chế độ Ẩn danh (is_anonymous: true) trên khảo sát thông thường
+  const student9Auth = await authService.login('2211250', '123456'); // Trần Đức Trọng
+  const selfAnonResult = await responseService.submitSurveyResponse(1, {
+    is_anonymous: true,
+    completion_time_seconds: 95,
+    answers: [
+      { question_id: 1, rating_value: 5 },
+      { question_id: 2, rating_value: 4 },
+      { question_id: 3, rating_value: 5 },
+      { question_id: 4, rating_value: 5 },
+      { question_id: 5, selected_option_id: 1 },
+      { question_id: 6, selected_option_ids: [5] },
+      { question_id: 7, text_answer: 'Ý kiến đóng góp ở chế độ ẩn danh tự chọn!' }
+    ]
+  }, student9Auth.user, '10.0.0.99');
+  assert.strictEqual(selfAnonResult.isAnonymous, true, 'Phải ghi nhận trạng thái nộp ẩn danh theo lựa chọn của sinh viên');
+  const selfAnonRow = db.get('SELECT ip_address, is_anonymous FROM survey_responses WHERE id = ?', [selfAnonResult.responseId]);
+  assert.strictEqual(selfAnonRow.ip_address, null, 'Khi sinh viên chọn ẩn danh thì không được lưu IP');
+  assert.strictEqual(selfAnonRow.is_anonymous, 1, 'Cột is_anonymous phải bằng 1');
+  console.log('  - Sinh viên tùy chọn nộp ẩn danh hoặc công khai danh tính trên từng khảo sát hoạt động chính xác');
   console.log('✅ Module 3 PASS!\n');
 
   // 5. Test Analytics Module
   console.log('👉 Kiểm tra Module 4: Thống kê & Trực quan hóa dữ liệu...');
   const analytics = await analyticsService.getSurveyAnalytics(1);
-  assert(analytics.summary.total_responses >= 5, 'Phải có ít nhất 5 phản hồi sau khi nộp');
+  assert(analytics.summary.total_responses >= 6, 'Phải có ít nhất 6 phản hồi sau khi nộp');
+  assert(analytics.summary.anonymous_responses >= 2, 'Phải thống kê đúng số lượng phản hồi ẩn danh');
+  assert(analytics.summary.public_responses >= 4, 'Phải thống kê đúng số lượng phản hồi công khai');
+  assert(Array.isArray(analytics.respondents), 'Phải trả về danh sách người phản hồi (đã che danh tính nếu ẩn danh)');
+  const maskedRespondent = analytics.respondents.find(r => r.id === selfAnonResult.responseId);
+  assert(maskedRespondent && maskedRespondent.is_anonymous === true && maskedRespondent.student_code === 'Ẩn danh', 'Danh tính người chọn ẩn danh phải được bảo vệ trên bảng thống kê');
+  const publicRespondent = analytics.respondents.find(r => r.id === submitResult.responseId);
+  assert(publicRespondent && publicRespondent.is_anonymous === false && publicRespondent.student_code === '2311238', 'Danh tính người chọn công khai phải hiển thị đầy đủ');
   assert(analytics.summary.overall_satisfaction_score > 4.0, 'Điểm hài lòng phải được tính toán chính xác');
   assert(analytics.questions.length > 0, 'Phải có danh sách thống kê câu hỏi');
-  console.log(`  - Thống kê khảo sát: Tổng ${analytics.summary.total_responses} lượt nộp, Điểm TB: ${analytics.summary.overall_satisfaction_score}/5.0`);
+  console.log(`  - Thống kê khảo sát: Tổng ${analytics.summary.total_responses} lượt nộp (Công khai: ${analytics.summary.public_responses}, Ẩn danh: ${analytics.summary.anonymous_responses}), Điểm TB: ${analytics.summary.overall_satisfaction_score}/5.0`);
   console.log('✅ Module 4 PASS!\n');
 
   // 6. Test Reports Module
@@ -283,7 +312,55 @@ async function runTests() {
   console.log(`  - Quản lý người dùng và Audit Log (${auditLogs.length} sự kiện) hoạt động tốt`);
   console.log('✅ Module 6 PASS!\n');
 
-  console.log('🎉 TẤT CẢ 6 MODULE BACKEND ĐÃ ĐẠT 100% KIỂM THỬ THÀNH CÔNG!');
+  // 8. Test Automatic & Manual Email Reminder System
+  console.log('👉 Kiểm tra Module 7: Hệ thống Tự động Gửi Email Nhắc nhở Khảo sát Sắp đến hạn...');
+  const reminderStatusBefore = await emailReminderService.getSurveyReminderStatus(2);
+  assert.strictEqual(reminderStatusBefore.is_expiring_soon, true, 'Khảo sát 2 (còn 48h) phải ở trạng thái sắp hết hạn');
+  assert(reminderStatusBefore.pending_count > 0, 'Phải xác định được danh sách sinh viên chưa làm Khảo sát 2');
+
+  // Quét tự động lần 1: gửi email cho tất cả sinh viên chưa hoàn thành Khảo sát 2
+  const autoScan1 = await emailReminderService.scanAndSendAutoReminders({ withinHours: 72 });
+  assert(autoScan1.expiring_surveys >= 1, 'Phải phát hiện ít nhất 1 khảo sát sắp hết hạn');
+  assert.strictEqual(autoScan1.total_emails_sent, reminderStatusBefore.pending_count, 'Phải gửi email nhắc nhở cho toàn bộ sinh viên chưa nộp bài');
+  console.log(`  - Quét tự động gửi thành công ${autoScan1.total_emails_sent} email nhắc nhở cho sinh viên chưa làm Khảo sát 2`);
+
+  // Quét tự động lần 2 ngay lập tức: không gửi trùng trong vòng 24 giờ
+  const autoScan2 = await emailReminderService.scanAndSendAutoReminders({ withinHours: 72 });
+  assert.strictEqual(autoScan2.total_emails_sent, 0, 'Không được gửi spam trùng lặp trong vòng 24 giờ');
+  console.log('  - Cơ chế chống gửi trùng (24h cooldown) hoạt động chính xác');
+
+  // Sinh viên kiểm tra hộp thư nhắc nhở của mình
+  const student8Reminders = await emailReminderService.getStudentReminders(student8Auth.user.id);
+  assert(student8Reminders.reminders.length >= 1, 'Sinh viên chưa làm bài phải nhận được bản ghi email nhắc nhở');
+  assert(student8Reminders.expiring_surveys.some(s => s.id === 2), 'Danh sách khảo sát sắp hết hạn của sinh viên phải có Khảo sát 2');
+
+  // Sinh viên 8 nộp bài Khảo sát 2 -> không còn nằm trong danh sách cần nhắc nhở
+  await responseService.submitSurveyResponse(2, {
+    is_anonymous: false,
+    completion_time_seconds: 80,
+    answers: [
+      { question_id: 8, rating_value: 5 },
+      { question_id: 9, rating_value: 5 },
+      { question_id: 10, selected_option_id: 10 },
+      { question_id: 11, text_answer: 'Thư viện rất yên tĩnh!' }
+    ]
+  }, student8Auth.user, '127.0.0.1');
+
+  const reminderStatusAfterSubmit = await emailReminderService.getSurveyReminderStatus(2);
+  assert.strictEqual(reminderStatusAfterSubmit.pending_count, reminderStatusBefore.pending_count - 1, 'Sau khi sinh viên nộp bài, số sinh viên chờ nhắc nhở phải giảm đi 1');
+  assert(!reminderStatusAfterSubmit.pending_students.some(s => s.id === student8Auth.user.id), 'Sinh viên đã nộp bài không còn trong danh sách nhắc nhở');
+
+  // Cán bộ gửi nhắc nhở thủ công với force = true -> chỉ gửi cho những sinh viên còn lại chưa nộp
+  const manualForceSend = await emailReminderService.sendSurveyReminders(2, {
+    triggerType: 'MANUAL_STAFF',
+    force: true,
+    actorUserId: staffAuth.user.id
+  });
+  assert.strictEqual(manualForceSend.sent_count, reminderStatusBefore.pending_count - 1, 'Gửi nhắc nhở cưỡng bức chỉ gửi cho sinh viên chưa nộp bài');
+  console.log('  - Tự động loại sinh viên đã nộp bài khỏi danh sách nhắc hạn thành công');
+  console.log('✅ Module 7 PASS!\n');
+
+  console.log('🎉 TẤT CẢ CÁC MODULE BACKEND ĐÃ ĐẠT 100% KIỂM THỬ THÀNH CÔNG!');
 }
 
 runTests().catch(err => {

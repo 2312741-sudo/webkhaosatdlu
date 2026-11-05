@@ -8,6 +8,7 @@ function seed() {
 
   // Reset data for clean seed
   db.exec(`
+    DELETE FROM email_reminders;
     DELETE FROM audit_logs;
     DELETE FROM answers;
     DELETE FROM survey_responses;
@@ -82,7 +83,11 @@ function seed() {
     'dlu-cntt-hk1-2025'
   );
 
-  // Survey 2: Library & Study space survey
+  // Survey 2: Library & Study space survey (Sắp đến hạn: còn 48 giờ tính từ thời điểm khởi tạo)
+  const in48Hours = new Date(Date.now() + 48 * 3600 * 1000);
+  const pad = (n) => String(n).padStart(2, '0');
+  const survey2EndTime = `${in48Hours.getFullYear()}-${pad(in48Hours.getMonth() + 1)}-${pad(in48Hours.getDate())} ${pad(in48Hours.getHours())}:${pad(in48Hours.getMinutes())}:${pad(in48Hours.getSeconds())}`;
+
   insertSurvey.run(
     2,
     'Khảo sát ý kiến sinh viên về dịch vụ Thư viện và Không gian Tự học DLU',
@@ -91,7 +96,7 @@ function seed() {
     null,
     'PUBLISHED',
     '2025-10-01 00:00:00',
-    '2026-12-31 23:59:59',
+    survey2EndTime,
     0,
     'dlu-thuvien-2025'
   );
@@ -165,8 +170,8 @@ function seed() {
 
   // 7. Seed Sample Responses for Survey 1
   const insertResponse = db.db.prepare(`
-    INSERT INTO survey_responses (id, survey_id, student_id, submitted_at, completion_time_seconds, ip_address)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO survey_responses (id, survey_id, student_id, submitted_at, completion_time_seconds, ip_address, is_anonymous)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
   `);
 
   const insertAnswer = db.db.prepare(`
@@ -174,8 +179,8 @@ function seed() {
     VALUES (?, ?, ?, ?, ?, ?)
   `);
 
-  // Response 1 - Tran Van An (CTK45)
-  insertResponse.run(1, 1, 4, '2026-08-10 09:30:00', 185, '127.0.0.1');
+  // Response 1 - Tran Van An (CTK45) - Công khai danh tính
+  insertResponse.run(1, 1, 4, '2026-08-10 09:30:00', 185, '127.0.0.1', 0);
   insertAnswer.run(1, 1, null, null, 5, null);
   insertAnswer.run(1, 2, null, null, 5, null);
   insertAnswer.run(1, 3, null, null, 5, null);
@@ -184,8 +189,8 @@ function seed() {
   insertAnswer.run(1, 6, null, JSON.stringify([5, 6]), null, null);
   insertAnswer.run(1, 7, null, null, null, 'Khoa nên nâng cấp thêm điều hòa và chuột bàn phím cho phòng máy A28 tầng 2.');
 
-  // Response 2 - Le Thi Bich (CTK45)
-  insertResponse.run(2, 1, 5, '2026-08-12 14:15:00', 210, '127.0.0.1');
+  // Response 2 - Le Thi Bich (CTK45) - Công khai danh tính
+  insertResponse.run(2, 1, 5, '2026-08-12 14:15:00', 210, '127.0.0.1', 0);
   insertAnswer.run(2, 1, null, null, 4, null);
   insertAnswer.run(2, 2, null, null, 5, null);
   insertAnswer.run(2, 3, null, null, 4, null);
@@ -194,8 +199,8 @@ function seed() {
   insertAnswer.run(2, 6, null, JSON.stringify([5, 8]), null, null);
   insertAnswer.run(2, 7, null, null, null, 'Thầy cô Khoa CNTT giảng dạy rất nhiệt huyết và tận tình hướng dẫn đồ án.');
 
-  // Response 3 - Pham Minh Cuong (CTK46)
-  insertResponse.run(3, 1, 7, '2026-08-15 16:40:00', 160, '127.0.0.1');
+  // Response 3 - Pham Minh Cuong (CTK46) - Công khai danh tính
+  insertResponse.run(3, 1, 7, '2026-08-15 16:40:00', 160, '127.0.0.1', 0);
   insertAnswer.run(3, 1, null, null, 4, null);
   insertAnswer.run(3, 2, null, null, 4, null);
   insertAnswer.run(3, 3, null, null, 5, null);
@@ -204,8 +209,8 @@ function seed() {
   insertAnswer.run(3, 6, null, JSON.stringify([6, 7, 9]), null, null);
   insertAnswer.run(3, 7, null, null, null, 'Mong muốn có thêm nhiều buổi workshop kỹ năng thực tế với các chuyên gia từ doanh nghiệp.');
 
-  // Response 4 - Hoang Thi Dung (CTK46)
-  insertResponse.run(4, 1, 8, '2026-08-18 10:05:00', 195, '127.0.0.1');
+  // Response 4 - Hoang Thi Dung (CTK46) - Sinh viên chọn Nộp Ẩn danh
+  insertResponse.run(4, 1, 8, '2026-08-18 10:05:00', 195, null, 1);
   insertAnswer.run(4, 1, null, null, 5, null);
   insertAnswer.run(4, 2, null, null, 4, null);
   insertAnswer.run(4, 3, null, null, 5, null);

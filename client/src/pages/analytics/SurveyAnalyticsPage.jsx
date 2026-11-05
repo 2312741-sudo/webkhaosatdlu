@@ -13,12 +13,11 @@ import {
   Clock, 
   Star, 
   Filter, 
-  Building2, 
-  Calendar,
-  MessageSquare,
-  Sparkles,
   TrendingUp,
-  Download
+  UserCheck,
+  EyeOff,
+  Lock,
+  ShieldCheck
 } from 'lucide-react';
 
 export default function SurveyAnalyticsPage() {
@@ -116,7 +115,23 @@ export default function SurveyAnalyticsPage() {
     );
   }
 
-  const { survey, summary, category_breakdown, questions, available_classes, class_distribution } = analytics;
+  const {
+    survey,
+    summary,
+    category_breakdown,
+    questions,
+    available_classes,
+    respondents = []
+  } = analytics;
+
+  const publicCount =
+    summary.public_responses !== undefined
+      ? summary.public_responses
+      : respondents.filter((r) => !r.is_anonymous).length;
+  const anonymousCount =
+    summary.anonymous_responses !== undefined
+      ? summary.anonymous_responses
+      : respondents.filter((r) => r.is_anonymous).length;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -175,7 +190,7 @@ export default function SurveyAnalyticsPage() {
       </div>
 
       {/* Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
         {/* Card 1: Total Responses */}
         <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm flex items-center gap-4">
           <div className="w-14 h-14 rounded-2xl bg-blue-50 text-dlu-royal flex items-center justify-center flex-shrink-0">
@@ -189,7 +204,27 @@ export default function SurveyAnalyticsPage() {
           </div>
         </div>
 
-        {/* Card 2: Overall Satisfaction Score */}
+        {/* Card 2: Identity Breakdown (Công khai vs Ẩn danh) */}
+        <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm flex items-center gap-4">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center flex-shrink-0">
+            <ShieldCheck className="w-7 h-7" />
+          </div>
+          <div className="flex-1">
+            <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Chế độ Danh tính</div>
+            <div className="flex items-center gap-3 mt-1.5">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-extrabold">
+                <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Công khai: {publicCount}</span>
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-900 text-amber-300 text-xs font-extrabold">
+                <Lock className="w-3.5 h-3.5 text-amber-400" />
+                <span>Ẩn danh: {anonymousCount}</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Card 3: Overall Satisfaction Score */}
         <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm flex items-center gap-4">
           <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center flex-shrink-0">
             <Star className="w-7 h-7 fill-amber-400" />
@@ -202,7 +237,7 @@ export default function SurveyAnalyticsPage() {
           </div>
         </div>
 
-        {/* Card 3: Avg Time */}
+        {/* Card 4: Avg Time */}
         <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm flex items-center gap-4">
           <div className="w-14 h-14 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center flex-shrink-0">
             <Clock className="w-7 h-7" />
@@ -341,19 +376,41 @@ export default function SurveyAnalyticsPage() {
               )}
 
               {q.question_type === 'TEXT' && q.stats && (
-                <div className="mt-2 space-y-2 max-h-60 overflow-y-auto pr-1">
+                <div className="mt-2 space-y-2.5 max-h-72 overflow-y-auto pr-1">
                   {q.stats.text_responses && q.stats.text_responses.length > 0 ? (
-                    q.stats.text_responses.map((ans, aIdx) => (
-                      <div key={aIdx} className="p-3 bg-slate-50 rounded-xl border border-slate-100 text-xs">
-                        <div className="text-slate-800 font-medium leading-relaxed mb-1">
-                          "{ans.text_answer}"
+                    q.stats.text_responses.map((ans, aIdx) => {
+                      const isAnon = Boolean(ans.is_anonymous) || (!ans.full_name && !ans.student_code);
+                      return (
+                        <div key={aIdx} className="p-3.5 bg-slate-50 rounded-2xl border border-slate-100 text-xs">
+                          <div className="text-slate-800 font-medium leading-relaxed mb-2">
+                            "{ans.text_answer}"
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-1.5 border-t border-slate-200/60">
+                            <div className="flex flex-wrap items-center gap-2">
+                              {isAnon ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-800 text-amber-300 font-bold text-[10px]">
+                                  <span>🔒 Sinh viên Ẩn danh</span>
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-[10px]">
+                                  <UserCheck className="w-3 h-3 text-emerald-600" />
+                                  <span>
+                                    {ans.full_name || 'Sinh viên'}
+                                    {ans.student_code ? ` - ${ans.student_code}` : ''}
+                                    {ans.class_name ? ` - ${ans.class_name}` : ''}
+                                  </span>
+                                </span>
+                              )}
+                            </div>
+                            {ans.submitted_at && (
+                              <span className="text-[10px] text-slate-400">
+                                Gửi lúc: {new Date(ans.submitted_at).toLocaleString('vi-VN')}
+                              </span>
+                            )}
+                          </div>
                         </div>
-                        <div className="flex items-center gap-3 text-[10px] text-slate-400">
-                          {ans.class_name && <span>Lớp: {ans.class_name}</span>}
-                          {ans.submitted_at && <span>Gửi lúc: {ans.submitted_at}</span>}
-                        </div>
-                      </div>
-                    ))
+                      );
+                    })
                   ) : (
                     <div className="text-xs text-slate-400 italic py-3">Chưa có câu trả lời tự luận nào.</div>
                   )}
@@ -362,6 +419,107 @@ export default function SurveyAnalyticsPage() {
             </div>
           </div>
         ))}
+      </div>
+
+      {/* Respondents List & Identity Mode Table */}
+      <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-100 shadow-sm mt-8">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+          <div>
+            <h2 className="text-sm sm:text-base font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+              <Users className="w-5 h-5 text-dlu-primary" />
+              <span>Danh sách Lượt phản hồi & Trạng thái Danh tính ({respondents.length})</span>
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Các lượt phản hồi ở chế độ Ẩn danh được hệ thống tự động che giấu thông tin cá nhân để bảo vệ quyền riêng tư của sinh viên.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs font-bold">
+            <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+              👤 Công khai: {publicCount}
+            </span>
+            <span className="px-3 py-1 rounded-full bg-slate-900 text-amber-300">
+              🔒 Ẩn danh: {anonymousCount}
+            </span>
+          </div>
+        </div>
+
+        {respondents.length > 0 ? (
+          <div className="border border-slate-200 rounded-2xl overflow-hidden overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase text-[11px]">
+                <tr>
+                  <th className="py-3 px-4 w-14 text-center">STT</th>
+                  <th className="py-3 px-4">Chế độ danh tính</th>
+                  <th className="py-3 px-4">Mã SV</th>
+                  <th className="py-3 px-4">Họ và tên</th>
+                  <th className="py-3 px-4">Lớp / Khóa</th>
+                  <th className="py-3 px-4 text-center">Thời gian làm bài</th>
+                  <th className="py-3 px-4">Thời điểm nộp</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {respondents.map((r, index) => {
+                  const isAnon = Boolean(r.is_anonymous);
+                  return (
+                    <tr key={r.response_id || r.id || index} className="hover:bg-slate-50/80 transition">
+                      <td className="py-3 px-4 text-center font-bold text-slate-400">
+                        {index + 1}
+                      </td>
+                      <td className="py-3 px-4">
+                        {isAnon ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900 text-amber-300 font-bold text-[11px]">
+                            <EyeOff className="w-3 h-3 text-amber-400" />
+                            <span>🔒 Ẩn danh</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-[11px]">
+                            <UserCheck className="w-3 h-3 text-emerald-600" />
+                            <span>👤 Công khai</span>
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 font-mono font-bold text-dlu-primary">
+                        {isAnon ? (
+                          <span className="text-slate-400 italic font-sans font-normal">Đã ẩn</span>
+                        ) : (
+                          r.student_code || '—'
+                        )}
+                      </td>
+                      <td className="py-3 px-4 font-semibold text-slate-800">
+                        {isAnon ? (
+                          <span className="text-slate-400 italic font-normal">Sinh viên ẩn danh</span>
+                        ) : (
+                          r.full_name || '—'
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-slate-600">
+                        {isAnon ? (
+                          <span className="text-slate-400 italic">—</span>
+                        ) : (
+                          <>
+                            {r.class_name || '—'}
+                            {r.academic_year ? ` (${r.academic_year})` : ''}
+                          </>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-center text-slate-600 font-medium">
+                        {r.completion_time_seconds ? `${r.completion_time_seconds}s` : '—'}
+                      </td>
+                      <td className="py-3 px-4 text-slate-500">
+                        {r.submitted_at ? new Date(r.submitted_at).toLocaleString('vi-VN') : '—'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="p-8 rounded-2xl bg-slate-50 border border-slate-100 text-center text-xs text-slate-400 italic">
+            Chưa có lượt phản hồi nào phù hợp với bộ lọc hiện tại.
+          </div>
+        )}
       </div>
     </div>
   );

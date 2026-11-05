@@ -12,7 +12,10 @@ import {
   Sparkles, 
   Star, 
   ChevronRight,
-  ShieldCheck
+  ShieldCheck,
+  UserCheck,
+  EyeOff,
+  Lock
 } from 'lucide-react';
 
 export default function TakeSurveyPage() {
@@ -24,6 +27,7 @@ export default function TakeSurveyPage() {
   const [surveyData, setSurveyData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [answers, setAnswers] = useState({});
+  const [isAnonymous, setIsAnonymous] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const startTimeRef = useRef(Date.now());
 
@@ -37,6 +41,7 @@ export default function TakeSurveyPage() {
       const res = await api.get(`/responses/take/${identifier}`);
       if (res.data.success) {
         setSurveyData(res.data.data);
+        setIsAnonymous(Boolean(res.data.data.survey?.is_anonymous));
         // Khởi tạo form answers
         const initial = {};
         res.data.data.questions.forEach((q) => {
@@ -142,12 +147,13 @@ export default function TakeSurveyPage() {
     try {
       const res = await api.post(`/responses/take/${surveyData.survey.id}/submit`, {
         completion_time_seconds: completionSeconds,
+        is_anonymous: isAnonymous,
         answers: formattedAnswers
       });
 
       if (res.data.success) {
         success(res.data.message);
-        navigate('/survey-success', { state: { surveyTitle: surveyData.survey.title } });
+        navigate('/survey-success', { state: { surveyTitle: surveyData.survey.title, isAnonymous } });
       }
     } catch (error) {
       toastError(error.response?.data?.message || 'Có lỗi xảy ra khi nộp bài khảo sát.');
@@ -386,6 +392,86 @@ export default function TakeSurveyPage() {
               )}
             </div>
           ))}
+
+          {/* Identity Mode Selection Card */}
+          <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200 shadow-sm">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-dlu-primary" />
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 uppercase tracking-tight">
+                  Chế độ Danh tính khi gửi khảo sát
+                </h3>
+              </div>
+              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-dlu-light text-dlu-primary border border-dlu-primary/20">
+                Tùy chọn bảo mật
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 mb-4 leading-relaxed">
+              Bạn có thể chủ động lựa chọn công khai thông tin cá nhân hoặc ẩn danh hoàn toàn trước khi gửi phiếu khảo sát này:
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {/* Option 1: Public Identity */}
+              <button
+                type="button"
+                onClick={() => setIsAnonymous(false)}
+                className={`p-4 rounded-2xl border-2 text-left transition-all flex items-start gap-3.5 cursor-pointer ${
+                  !isAnonymous
+                    ? 'border-dlu-primary bg-dlu-light/40 shadow-sm ring-2 ring-dlu-primary/15'
+                    : 'border-slate-200 bg-slate-50/60 hover:bg-slate-100/70'
+                }`}
+              >
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5 ${
+                  !isAnonymous ? 'bg-dlu-primary text-white' : 'bg-slate-200 text-slate-600'
+                }`}>
+                  <UserCheck className="w-5 h-5" />
+                </div>
+                <div className="flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`text-xs sm:text-sm font-extrabold ${!isAnonymous ? 'text-dlu-primary' : 'text-slate-800'}`}>
+                      Công khai danh tính
+                    </span>
+                    {!isAnonymous && (
+                      <CheckCircle2 className="w-4 h-4 text-dlu-primary flex-shrink-0" />
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
+                    Ghi nhận Họ tên (<strong>{user?.fullName || 'Sinh viên'}</strong>), MSSV (<strong>{user?.studentCode || 'DLU'}</strong>) và Lớp (<strong>{user?.className || 'CTK'}</strong>) kèm theo phiếu trả lời để Khoa hỗ trợ trực tiếp khi cần.
+                  </p>
+                </div>
+              </button>
+
+              {/* Option 2: Anonymous Identity */}
+              <button
+                type="button"
+                onClick={() => setIsAnonymous(true)}
+                className={`p-4 rounded-2xl border-2 text-left transition-all flex items-start gap-3.5 cursor-pointer ${
+                  isAnonymous
+                    ? 'border-slate-800 bg-slate-900 text-white shadow-md ring-2 ring-slate-900/20'
+                    : 'border-slate-200 bg-slate-50/60 hover:bg-slate-100/70'
+                }`}
+              >
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5 ${
+                  isAnonymous ? 'bg-amber-400 text-slate-950' : 'bg-slate-200 text-slate-600'
+                }`}>
+                  <EyeOff className="w-5 h-5" />
+                </div>
+                <div className="flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`text-xs sm:text-sm font-extrabold ${isAnonymous ? 'text-amber-300' : 'text-slate-800'}`}>
+                      Ẩn danh hoàn toàn
+                    </span>
+                    {isAnonymous && (
+                      <Lock className="w-4 h-4 text-amber-300 flex-shrink-0" />
+                    )}
+                  </div>
+                  <p className={`text-[11px] mt-1 leading-relaxed ${isAnonymous ? 'text-slate-300' : 'text-slate-600'}`}>
+                    Bảo mật tuyệt đối. Họ tên, MSSV, Lớp và địa chỉ IP của bạn sẽ được ẩn hoàn toàn trên bảng thống kê và báo cáo Excel/PDF (hệ thống chỉ ghi nhận trạng thái đã hoàn thành).
+                  </p>
+                </div>
+              </button>
+            </div>
+          </div>
 
           {/* Bottom Submit Sticky Bar */}
           <div className="pt-4">

@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import api from '../../services/api';
-import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import Badge from '../../components/common/Badge';
+import Modal from '../../components/common/Modal';
 import QRModal from '../../components/survey/QRModal';
 import DashboardLayout from '../../components/layout/DashboardLayout';
 import { 
@@ -15,26 +15,33 @@ import {
   Copy, 
   Trash2, 
   QrCode, 
-  HelpCircle, 
-  Users, 
-  Calendar,
   CheckCircle,
   XCircle,
-  Layers,
-  Sparkles,
-  ArrowRight
+  ClipboardList,
+  Bell,
+  Mail,
+  Send,
+  Users,
+  CheckCircle2,
+  Clock,
+  History
 } from 'lucide-react';
 
 export default function SurveyListPage() {
-  const { user } = useAuth();
   const { success, error: toastError } = useToast();
-  const navigate = useNavigate();
 
   const [surveys, setSurveys] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [selectedQRSurvey, setSelectedQRSurvey] = useState(null);
+
+  // Reminder scanner & modal states
+  const [scanningReminders, setScanningReminders] = useState(false);
+  const [selectedReminderSurvey, setSelectedReminderSurvey] = useState(null);
+  const [reminderDetails, setReminderDetails] = useState(null);
+  const [loadingReminderDetails, setLoadingReminderDetails] = useState(false);
+  const [sendingSurveyReminders, setSendingSurveyReminders] = useState(false);
 
   useEffect(() => {
     fetchSurveys();
@@ -105,18 +112,104 @@ export default function SurveyListPage() {
     }
   };
 
+  // Trigger automatic deadline reminder scanner
+  const handleScanReminders = async () => {
+    setScanningReminders(true);
+    try {
+      const res = await api.post('/reminders/scan');
+      if (res.data?.success) {
+        const sentCount =
+          res.data.data?.total_emails_sent ??
+          res.data.data?.emails_sent ??
+          res.data.data?.sent_count ??
+          0;
+        success(
+          res.data.message ||
+            `Đã quét hạn khảo sát tự động và gửi ${sentCount} email nhắc nhở (@dlu.edu.vn)!`
+        );
+      }
+    } catch (error) {
+      toastError(error.response?.data?.message || 'Không thể thực hiện quét nhắc hạn tự động.');
+    } finally {
+      setScanningReminders(false);
+    }
+  };
+
+  // Open Reminder Modal for a specific survey
+  const openReminderModal = async (survey) => {
+    setSelectedReminderSurvey(survey);
+    setReminderDetails(null);
+    setLoadingReminderDetails(true);
+    try {
+      const res = await api.get(`/reminders/survey/${survey.id}`);
+      if (res.data?.success) {
+        setReminderDetails(res.data.data);
+      }
+    } catch (error) {
+      toastError(error.response?.data?.message || 'Không thể tải dữ liệu nhắc hạn của khảo sát.');
+    } finally {
+      setLoadingReminderDetails(false);
+    }
+  };
+
+  // Send immediate reminder emails for pending students in selected survey
+  const handleSendSurveyReminders = async () => {
+    if (!selectedReminderSurvey) return;
+    setSendingSurveyReminders(true);
+    try {
+      const res = await api.post(`/reminders/survey/${selectedReminderSurvey.id}/send`, {
+        force: true
+      });
+      if (res.data?.success) {
+        const sentCount =
+          res.data.data?.emails_sent ??
+          res.data.data?.sent_count ??
+          0;
+        success(
+          res.data.message ||
+            `Đã gửi thành công ${sentCount} email nhắc nhở đến sinh viên chưa hoàn thành!`
+        );
+        // Reload modal data
+        const refreshRes = await api.get(`/reminders/survey/${selectedReminderSurvey.id}`);
+        if (refreshRes.data?.success) {
+          setReminderDetails(refreshRes.data.data);
+        }
+      }
+    } catch (error) {
+      toastError(error.response?.data?.message || 'Lỗi khi gửi email nhắc nhở.');
+    } finally {
+      setSendingSurveyReminders(false);
+    }
+  };
+
   return (
     <DashboardLayout
       title="QUẢN LÝ PHIẾU KHẢO SÁT CHẤT LƯỢNG"
       subtitle="Thiết lập nội dung khảo sát, phát hành biểu mẫu, sinh mã QR và theo dõi tỷ lệ phản hồi"
       actionButton={
-        <Link
-          to="/staff/surveys/create"
-          className="px-4 py-2.5 bg-dlu-primary hover:bg-dlu-hover text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-md transition"
-        >
-          <PlusCircle className="w-4 h-4 text-dlu-accent" />
-          <span>Tạo khảo sát mới</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleScanReminders}
+            disabled={scanningReminders}
+            className="px-3.5 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition cursor-pointer disabled:opacity-50"
+          >
+            {scanningReminders ? (
+              <div className="w-4 h-4 border-2 border-slate-950 border-t-transparent rounded-full animate-spin"></div>
+            ) : (
+              <Bell className="w-4 h-4" />
+            )}
+            <span>🔔 Quét & Nhắc hạn Tự động</span>
+          </button>
+
+          <Link
+            to="/staff/surveys/create"
+            className="px-4 py-2.5 bg-dlu-primary hover:bg-dlu-hover text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-md transition"
+          >
+            <PlusCircle className="w-4 h-4 text-dlu-accent" />
+            <span>Tạo khảo sát mới</span>
+          </Link>
+        </div>
       }
     >
       {/* Search and Filters */}
@@ -226,6 +319,19 @@ export default function SurveyListPage() {
                   <span className="hidden sm:inline">QR Code</span>
                 </button>
 
+                {/* Email Reminder Button for PUBLISHED surveys */}
+                {survey.status === 'PUBLISHED' && (
+                  <button
+                    type="button"
+                    onClick={() => openReminderModal(survey)}
+                    title="Quản lý & Gửi Email nhắc hạn cho sinh viên chưa làm"
+                    className="p-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Mail className="w-4 h-4 text-amber-700" />
+                    <span>Nhắc hạn Email</span>
+                  </button>
+                )}
+
                 {/* Edit Questions */}
                 <Link
                   to={`/staff/surveys/${survey.id}/questions`}
@@ -299,6 +405,199 @@ export default function SurveyListPage() {
           onClose={() => setSelectedQRSurvey(null)}
         />
       )}
+
+      {/* Email Reminder Management Modal */}
+      <Modal
+        isOpen={!!selectedReminderSurvey}
+        onClose={() => setSelectedReminderSurvey(null)}
+        title={`Nhắc hạn Email (@dlu.edu.vn): ${selectedReminderSurvey?.title || ''}`}
+        maxWidth="max-w-3xl"
+      >
+        {loadingReminderDetails ? (
+          <div className="py-12 text-center">
+            <div className="w-9 h-9 border-4 border-dlu-primary border-t-transparent rounded-full animate-spin mx-auto"></div>
+            <p className="text-xs text-slate-500 mt-3 font-semibold">
+              Đang kiểm tra danh sách sinh viên chưa hoàn thành khảo sát...
+            </p>
+          </div>
+        ) : reminderDetails ? (
+          <div className="space-y-6">
+            {/* KPI Summary */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-blue-100 text-dlu-primary flex items-center justify-center flex-shrink-0">
+                  <Users className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-[11px] font-bold text-slate-500 uppercase">Tổng SV thuộc đối tượng</div>
+                  <div className="text-xl font-black text-slate-900">
+                    {reminderDetails.total_eligible ?? 0}
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center flex-shrink-0">
+                  <CheckCircle2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-[11px] font-bold text-emerald-700 uppercase">Đã hoàn thành</div>
+                  <div className="text-xl font-black text-emerald-800">
+                    {reminderDetails.submitted_count ?? 0}
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center flex-shrink-0">
+                  <Clock className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-[11px] font-bold text-amber-800 uppercase">Chưa hoàn thành</div>
+                  <div className="text-xl font-black text-amber-900">
+                    {reminderDetails.pending_count ?? (reminderDetails.pending_students?.length || 0)}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Action bar to send reminder emails */}
+            <div className="p-4 rounded-2xl bg-dlu-light/60 border border-dlu-primary/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-xs text-slate-700 leading-relaxed">
+                <div className="font-bold text-dlu-primary flex items-center gap-1.5">
+                  <Mail className="w-4 h-4" />
+                  <span>Hệ thống Gửi Email Nhắc hạn Tự động & Thủ công</span>
+                </div>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  Gửi thông báo nhắc hạn trực tiếp tới địa chỉ email <strong className="font-mono">@dlu.edu.vn</strong> của các sinh viên chưa nộp phiếu.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleSendSurveyReminders}
+                disabled={sendingSurveyReminders || (reminderDetails.pending_students?.length === 0)}
+                className="px-4 py-2.5 rounded-xl bg-dlu-primary hover:bg-dlu-hover text-white text-xs font-bold shadow flex items-center justify-center gap-2 flex-shrink-0 transition cursor-pointer disabled:opacity-50"
+              >
+                {sendingSurveyReminders ? (
+                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                ) : (
+                  <Send className="w-4 h-4 text-dlu-accent" />
+                )}
+                <span>Gửi Email nhắc nhở ngay cho SV chưa làm</span>
+              </button>
+            </div>
+
+            {/* Pending Students Table */}
+            <div>
+              <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
+                <Users className="w-4 h-4 text-dlu-primary" />
+                <span>Danh sách Sinh viên chưa làm khảo sát ({reminderDetails.pending_students?.length || 0})</span>
+              </h4>
+
+              {reminderDetails.pending_students && reminderDetails.pending_students.length > 0 ? (
+                <div className="border border-slate-200 rounded-2xl overflow-hidden max-h-56 overflow-y-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold sticky top-0">
+                      <tr>
+                        <th className="py-2.5 px-3">MSSV</th>
+                        <th className="py-2.5 px-3">Họ và tên</th>
+                        <th className="py-2.5 px-3">Lớp</th>
+                        <th className="py-2.5 px-3">Email (@dlu.edu.vn)</th>
+                        <th className="py-2.5 px-3 text-center">Số lần đã nhắc</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {reminderDetails.pending_students.map((st) => (
+                        <tr key={st.id || st.email} className="hover:bg-slate-50/80">
+                          <td className="py-2 px-3 font-mono font-bold text-dlu-primary">
+                            {st.student_code || '—'}
+                          </td>
+                          <td className="py-2 px-3 font-semibold text-slate-800">
+                            {st.full_name}
+                          </td>
+                          <td className="py-2 px-3 text-slate-600">
+                            {st.class_name || '—'}
+                          </td>
+                          <td className="py-2 px-3 font-mono text-[11px] text-slate-600">
+                            {st.email}
+                          </td>
+                          <td className="py-2 px-3 text-center">
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                              {st.reminder_count ?? 0} lần
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-bold text-center">
+                  🎉 Tất cả sinh viên thuộc đối tượng đều đã hoàn thành khảo sát này!
+                </div>
+              )}
+            </div>
+
+            {/* History of recent reminder emails */}
+            <div>
+              <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
+                <History className="w-4 h-4 text-dlu-primary" />
+                <span>Lịch sử Email nhắc hạn gần đây ({reminderDetails.recent_reminders?.length || 0})</span>
+              </h4>
+
+              {reminderDetails.recent_reminders && reminderDetails.recent_reminders.length > 0 ? (
+                <div className="border border-slate-200 rounded-2xl overflow-hidden max-h-48 overflow-y-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold sticky top-0">
+                      <tr>
+                        <th className="py-2 px-3">Email nhận</th>
+                        <th className="py-2 px-3">Thời gian gửi</th>
+                        <th className="py-2 px-3">Kiểu gửi</th>
+                        <th className="py-2 px-3">Trạng thái</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {reminderDetails.recent_reminders.map((log, idx) => (
+                        <tr key={log.id || idx} className="hover:bg-slate-50/80">
+                          <td className="py-2 px-3 font-mono text-[11px] text-slate-800">
+                            {log.recipient_email || log.email}
+                          </td>
+                          <td className="py-2 px-3 text-slate-500">
+                            {log.sent_at ? new Date(log.sent_at).toLocaleString('vi-VN') : '—'}
+                          </td>
+                          <td className="py-2 px-3">
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              log.reminder_type === 'AUTO_DEADLINE' || log.type === 'AUTO'
+                                ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                                : 'bg-purple-50 text-purple-700 border border-purple-200'
+                            }`}>
+                              {log.reminder_type === 'AUTO_DEADLINE' || log.type === 'AUTO' ? 'Tự động' : 'Thủ công'}
+                            </span>
+                          </td>
+                          <td className="py-2 px-3">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              {log.status || 'SENT'}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-500 text-center italic">
+                  Chưa có lịch sử gửi email nhắc hạn cho khảo sát này.
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="py-6 text-center text-xs text-slate-500">
+            Không có dữ liệu nhắc hạn.
+          </div>
+        )}
+      </Modal>
     </DashboardLayout>
   );
 }
