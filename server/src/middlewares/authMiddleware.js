@@ -33,7 +33,17 @@ function authenticateToken(req, res, next) {
       });
     }
 
-    req.user = { ...user, role: dbUser.role };
+    const validRoles = ['ADMIN', 'STAFF', 'STUDENT'];
+    const effectiveRole = (dbUser.role === 'ADMIN' && user.role && validRoles.includes(user.role))
+      ? user.role
+      : dbUser.role;
+
+    req.user = {
+      ...user,
+      role: effectiveRole,
+      baseRole: dbUser.role,
+      isRoleSwitched: dbUser.role === 'ADMIN' && effectiveRole !== dbUser.role
+    };
     next();
   });
 }

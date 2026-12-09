@@ -51,6 +51,32 @@ class AuthService {
   }
 
   /**
+   * Đọc danh sách email được cấu hình qua biến môi trường (phân tách bằng dấu phẩy)
+   */
+  getConfiguredEmails(envVarName, defaults = []) {
+    const raw = process.env[envVarName];
+    const items = (raw !== undefined && raw !== null && String(raw).trim() !== '')
+      ? String(raw).split(',')
+      : defaults;
+    return new Set(items.map((e) => String(e).trim().toLowerCase()).filter(Boolean));
+  }
+
+  /**
+   * Xác định vai trò quản trị/cán bộ mặc định cho email DLU (từ ADMIN_EMAILS / STAFF_EMAILS)
+   */
+  getBootstrapRole(email) {
+    const clean = String(email || '').trim().toLowerCase();
+    if (!clean) return null;
+    if (this.getConfiguredEmails('ADMIN_EMAILS', ['2312741@dlu.edu.vn']).has(clean)) {
+      return 'ADMIN';
+    }
+    if (this.getConfiguredEmails('STAFF_EMAILS', []).has(clean)) {
+      return 'STAFF';
+    }
+    return null;
+  }
+
+  /**
    * Chế độ đăng nhập Google trực tiếp qua Email DLU (@dlu.edu.vn) cho Sinh viên:
    * Bật rõ ràng khi có cấu hình ALLOW_DEV_GOOGLE_LOGIN=true (kể cả trên Render/Local).
    * Lưu ý: Chỉ áp dụng cho tài khoản Sinh viên, Cán bộ / Admin luôn được bảo vệ nghiêm ngặt.
@@ -205,6 +231,8 @@ class AuthService {
       };
     }
 
+    const bootstrapRole = this.getBootstrapRole(cleanEmail);
+
     // Tìm người dùng trong database
     let user = db.get(`
       SELECT u.*, f.name as faculty_name, f.code as faculty_code
@@ -214,34 +242,36 @@ class AuthService {
     `, [cleanEmail]);
 
     // Chế độ giả lập cục bộ chỉ được đăng nhập vào tài khoản SINH VIÊN, không bao giờ vào tài khoản Cán bộ / Admin
-    if (isDevLogin && user && user.role !== 'STUDENT') {
+    if (isDevLogin && (bootstrapRole || (user && user.role !== 'STUDENT'))) {
       throw { statusCode: 403, message: 'Chế độ đăng nhập Google giả lập chỉ áp dụng cho tài khoản sinh viên.' };
     }
 
-    // Nếu tài khoản chưa từng đăng nhập trước đó -> Tự động đăng ký (chỉ với email sinh viên)
+    // Nếu tài khoản chưa từng đăng nhập trước đó -> Tự động đăng ký (sinh viên hoặc email được bootstrap quyền)
     if (!user) {
       const dluInfo = this.parseDluStudentInfo(cleanEmail);
 
-      // Tài khoản cán bộ có quyền tạo / phát hành khảo sát nên phải do Admin cấp, không tự đăng ký
-      if (!dluInfo.isStudent) {
+      // Tài khoản cán bộ có quyền tạo / phát hành khảo sát nên phải do Admin cấp hoặc nằm trong danh sách bootstrap
+      if (!dluInfo.isStudent && !bootstrapRole) {
         throw { statusCode: 403, message: 'Tài khoản cán bộ chưa được cấp quyền truy cập. Vui lòng liên hệ Quản trị viên hệ thống.' };
       }
 
+      const assignedRole = bootstrapRole || 'STUDENT';
       const randomPassword = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
       const displayName = targetName && targetName.trim()
         ? targetName.trim()
-        : `Sinh viên ${dluInfo.studentCode}`;
+        : (dluInfo.isStudent ? `Sinh viên ${dluInfo.studentCode}` : cleanEmail.split('@')[0]);
 
       const res = db.run(`
         INSERT INTO users (student_code, email, password_hash, full_name, role, faculty_id, class_name, academic_year, is_active)
-        VALUES (?, ?, ?, ?, 'STUDENT', 1, ?, ?, 1)
+        VALUES (?, ?, ?, ?, ?, 1, ?, ?, 1)
       `, [
-        dluInfo.studentCode,
+        dluInfo.isStudent ? dluInfo.studentCode : null,
         cleanEmail,
         randomPassword,
         displayName,
-        dluInfo.className,
-        dluInfo.academicYear
+        assignedRole,
+        dluInfo.isStudent ? dluInfo.className : null,
+        dluInfo.isStudent ? dluInfo.academicYear : null
       ]);
 
       user = db.get(`
@@ -251,12 +281,23 @@ class AuthService {
         WHERE u.id = ?
       `, [res.lastInsertRowid]);
 
-      logAction(user.id, 'GOOGLE_SSO_AUTO_REGISTER', 'USER', user.id, `Tự động tạo tài khoản DLU qua Google: ${cleanEmail} (${displayName})`);
+      logAction(user.id, 'GOOGLE_SSO_AUTO_REGISTER', 'USER', user.id, `Tự động tạo tài khoản DLU qua Google: ${cleanEmail} (${displayName}, ${assignedRole})`);
     } else {
       // Nếu đã có tài khoản và nhận được Tên đầy đủ từ Google Profile
       if (targetName && targetName.trim() && (user.full_name.startsWith('Sinh viên ') || !user.full_name)) {
         db.run('UPDATE users SET full_name = ? WHERE id = ?', [targetName.trim(), user.id]);
         user.full_name = targetName.trim();
+      }
+
+      // Đồng bộ quyền bootstrap nếu email nằm trong ADMIN_EMAILS / STAFF_EMAILS (chỉ khi xác thực Google thật)
+      if (!isDevLogin && bootstrapRole === 'ADMIN' && user.role !== 'ADMIN') {
+        db.run("UPDATE users SET role = 'ADMIN', updated_at = CURRENT_TIMESTAMP WHERE id = ?", [user.id]);
+        user.role = 'ADMIN';
+        logAction(user.id, 'BOOTSTRAP_ADMIN_PROMOTE', 'USER', user.id, `Tự động cấp quyền ADMIN qua Google SSO cho ${cleanEmail}`);
+      } else if (!isDevLogin && bootstrapRole === 'STAFF' && user.role === 'STUDENT') {
+        db.run("UPDATE users SET role = 'STAFF', updated_at = CURRENT_TIMESTAMP WHERE id = ?", [user.id]);
+        user.role = 'STAFF';
+        logAction(user.id, 'BOOTSTRAP_STAFF_PROMOTE', 'USER', user.id, `Tự động cấp quyền STAFF qua Google SSO cho ${cleanEmail}`);
       }
     }
 
@@ -309,7 +350,7 @@ class AuthService {
   /**
    * Cập nhật thông tin cá nhân sinh viên (Họ tên, Lớp, Khóa)
    */
-  async updateProfile(userId, { fullName, className, academicYear }) {
+  async updateProfile(userId, { fullName, className, academicYear }, authContext = null) {
     if (!fullName || !fullName.trim()) {
       throw { statusCode: 400, message: 'Họ và tên không được để trống.' };
     }
@@ -320,7 +361,7 @@ class AuthService {
       WHERE id = ?
     `, [fullName.trim(), className || null, academicYear || null, userId]);
 
-    const updatedUser = await this.getMe(userId);
+    const updatedUser = await this.getMe(userId, authContext);
     logAction(userId, 'UPDATE_PROFILE', 'USER', userId, `Sinh viên cập nhật hồ sơ: ${fullName}`);
 
     return {
@@ -331,15 +372,57 @@ class AuthService {
   }
 
   /**
+   * Chuyển đổi vai trò xem thử (chỉ dành cho tài khoản có quyền gốc ADMIN)
+   */
+  async switchRole(userId, targetRole) {
+    const role = String(targetRole || '').trim().toUpperCase();
+    const validRoles = ['ADMIN', 'STAFF', 'STUDENT'];
+
+    if (!validRoles.includes(role)) {
+      throw { statusCode: 400, message: 'Vai trò chuyển đổi không hợp lệ. Chỉ hỗ trợ ADMIN, STAFF hoặc STUDENT.' };
+    }
+
+    const user = db.get(`
+      SELECT u.*, f.name as faculty_name, f.code as faculty_code
+      FROM users u
+      LEFT JOIN faculties f ON u.faculty_id = f.id
+      WHERE u.id = ?
+    `, [userId]);
+
+    if (!user) {
+      throw { statusCode: 404, message: 'Không tìm thấy thông tin người dùng.' };
+    }
+
+    if (!user.is_active) {
+      throw { statusCode: 403, message: 'Tài khoản của bạn đang bị khóa.' };
+    }
+
+    if (user.role !== 'ADMIN') {
+      throw { statusCode: 403, message: 'Chỉ Quản trị viên (ADMIN) mới có quyền chuyển đổi vai trò xem thử.' };
+    }
+
+    logAction(user.id, 'SWITCH_VIEW_ROLE', 'USER', user.id, `Admin chuyển chế độ xem sang vai trò: ${role}`);
+    return this.generateAuthResponse(user, { activeRole: role });
+  }
+
+  /**
    * Tạo JWT token và payload người dùng
    */
-  generateAuthResponse(user) {
+  generateAuthResponse(user, options = {}) {
+    const baseRole = user.role;
+    const validRoles = ['ADMIN', 'STAFF', 'STUDENT'];
+    const effectiveRole = (baseRole === 'ADMIN' && options.activeRole && validRoles.includes(options.activeRole))
+      ? options.activeRole
+      : baseRole;
+
     const payload = {
       id: user.id,
       studentCode: user.student_code,
       email: user.email,
       fullName: user.full_name,
-      role: user.role,
+      role: effectiveRole,
+      baseRole,
+      isRoleSwitched: baseRole === 'ADMIN' && effectiveRole !== baseRole,
       facultyId: user.faculty_id || 1,
       facultyCode: user.faculty_code || 'CNTT',
       facultyName: user.faculty_name || 'Khoa Công nghệ Thông tin',
@@ -360,7 +443,7 @@ class AuthService {
   /**
    * Lấy thông tin cá nhân hiện tại
    */
-  async getMe(userId) {
+  async getMe(userId, authContext = null) {
     const user = db.get(`
       SELECT u.id, u.student_code, u.email, u.full_name, u.role, u.faculty_id, 
              u.class_name, u.academic_year, u.is_active, u.created_at,
@@ -374,12 +457,20 @@ class AuthService {
       throw { statusCode: 404, message: 'Không tìm thấy thông tin người dùng.' };
     }
 
+    const baseRole = user.role;
+    const validRoles = ['ADMIN', 'STAFF', 'STUDENT'];
+    const effectiveRole = (baseRole === 'ADMIN' && authContext?.role && validRoles.includes(authContext.role))
+      ? authContext.role
+      : baseRole;
+
     return {
       id: user.id,
       studentCode: user.student_code,
       email: user.email,
       fullName: user.full_name,
-      role: user.role,
+      role: effectiveRole,
+      baseRole,
+      isRoleSwitched: baseRole === 'ADMIN' && effectiveRole !== baseRole,
       facultyId: user.faculty_id || 1,
       facultyCode: user.faculty_code || 'CNTT',
       facultyName: user.faculty_name || 'Khoa Công nghệ Thông tin',

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
+import { useToast } from '../../contexts/ToastContext';
 import DLULogo from '../../assets/DLULogo';
 import ProfileModal from './ProfileModal';
 import { 
@@ -18,15 +19,41 @@ import {
   User,
   Settings,
   LayoutDashboard,
-  Home
+  Home,
+  Repeat,
+  Eye
 } from 'lucide-react';
 
 export default function Navbar() {
-  const { user, logout, isAuthenticated } = useAuth();
+  const { user, logout, switchRole, isAuthenticated } = useAuth();
+  const { success, error: toastError } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [switchingRole, setSwitchingRole] = useState(false);
+
+  const canSwitchRole = Boolean(isAuthenticated && user && (user.baseRole === 'ADMIN' || user.role === 'ADMIN'));
+
+  const handleSwitchRole = async (targetRole) => {
+    if (!canSwitchRole || switchingRole || user?.role === targetRole) return;
+    setSwitchingRole(true);
+    try {
+      const updated = await switchRole(targetRole);
+      const roleLabels = {
+        ADMIN: 'Quản trị viên (Admin)',
+        STAFF: 'Cán bộ khảo sát',
+        STUDENT: 'Sinh viên'
+      };
+      success(`Đã chuyển sang vai trò ${roleLabels[updated.role] || updated.role}`);
+      setIsMobileMenuOpen(false);
+      navigate(updated.role === 'STUDENT' ? '/student/surveys' : '/staff/surveys');
+    } catch (err) {
+      toastError(err.response?.data?.message || 'Không thể chuyển đổi vai trò.');
+    } finally {
+      setSwitchingRole(false);
+    }
+  };
 
   const handleLogout = () => {
     logout();
@@ -260,8 +287,41 @@ export default function Navbar() {
             )}
           </nav>
 
-          <div className="text-[11px] text-dlu-accent font-bold hidden md:block">
-            Khoa CNTT – Trường Đại học Đà Lạt
+          <div className="flex items-center gap-3">
+            {canSwitchRole ? (
+              <div className="hidden md:flex items-center gap-1.5 bg-dlu-dark/80 border border-dlu-accent/40 rounded-xl p-1">
+                <span className="text-[10px] font-bold text-dlu-accent px-1.5 flex items-center gap-1">
+                  <Repeat className="w-3 h-3" />
+                  <span>Vai trò:</span>
+                </span>
+                {[
+                  { id: 'ADMIN', label: 'Admin' },
+                  { id: 'STAFF', label: 'Cán bộ' },
+                  { id: 'STUDENT', label: 'Sinh viên' }
+                ].map((item) => {
+                  const active = user.role === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={switchingRole}
+                      onClick={() => handleSwitchRole(item.id)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                        active
+                          ? 'bg-dlu-accent text-dlu-dark shadow-sm'
+                          : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="text-[11px] text-dlu-accent font-bold hidden md:block">
+                Khoa CNTT – Trường Đại học Đà Lạt
+              </div>
+            )}
           </div>
         </div>
 
@@ -278,6 +338,39 @@ export default function Navbar() {
               <div>{user.fullName}</div>
               <div className="text-[10px] text-dlu-accent">Bấm để chỉnh sửa hồ sơ sinh viên</div>
             </button>
+
+            {canSwitchRole && (
+              <div className="px-3 py-2 mb-1 bg-dlu-dark/70 rounded-lg border border-dlu-accent/30">
+                <div className="text-[10px] font-bold text-dlu-accent uppercase tracking-wider mb-1.5 flex items-center gap-1">
+                  <Repeat className="w-3 h-3" />
+                  <span>Chế độ xem vai trò</span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { id: 'ADMIN', label: 'Admin' },
+                    { id: 'STAFF', label: 'Cán bộ' },
+                    { id: 'STUDENT', label: 'Sinh viên' }
+                  ].map((item) => {
+                    const active = user.role === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        disabled={switchingRole}
+                        onClick={() => handleSwitchRole(item.id)}
+                        className={`py-1.5 rounded-lg text-[11px] font-bold transition ${
+                          active
+                            ? 'bg-dlu-accent text-dlu-dark shadow'
+                            : 'bg-white/10 text-white hover:bg-white/20'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {user.role === 'STUDENT' && (
               <>
@@ -352,6 +445,31 @@ export default function Navbar() {
           </div>
         )}
       </div>
+
+      {/* Banner thông báo khi Admin đang xem thử bằng vai trò khác */}
+      {canSwitchRole && user?.isRoleSwitched && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 lg:px-8 py-1.5">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-amber-900 font-semibold">
+              <Eye className="w-4 h-4 text-amber-700 flex-shrink-0" />
+              <span>
+                Đang xem thử hệ thống với vai trò{' '}
+                <strong className="font-extrabold">
+                  {user.role === 'STUDENT' ? 'Sinh viên' : 'Cán bộ khảo sát'}
+                </strong>
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={switchingRole}
+              onClick={() => handleSwitchRole('ADMIN')}
+              className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] transition shadow-sm cursor-pointer"
+            >
+              Quay lại quyền Admin
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Student Profile Modal */}
       <ProfileModal

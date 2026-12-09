@@ -67,6 +67,17 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const switchRole = async (targetRole) => {
+    const res = await api.post('/auth/switch-role', { role: targetRole });
+    if (res.data.success && res.data.data) {
+      const { token, user: userData } = res.data.data;
+      localStorage.setItem('dlu_survey_token', token);
+      localStorage.setItem('dlu_survey_user', JSON.stringify(userData));
+      setUser(userData);
+      return userData;
+    }
+  };
+
   const logout = () => {
     localStorage.removeItem('dlu_survey_token');
     localStorage.removeItem('dlu_survey_user');
@@ -74,7 +85,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, updateProfile, logout, isAuthenticated: !!user }}>
+    <AuthContext.Provider value={{ user, loading, login, updateProfile, switchRole, logout, isAuthenticated: !!user }}>
       {children}
     </AuthContext.Provider>
   );

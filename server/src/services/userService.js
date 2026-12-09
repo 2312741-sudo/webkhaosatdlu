@@ -1,4 +1,5 @@
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 const db = require('../config/db');
 const { logAction } = require('../utils/auditLogger');
 
@@ -61,8 +62,8 @@ class UserService {
   async createUser(data, adminUser) {
     const { student_code, email, password, full_name, role, faculty_id, class_name, academic_year } = data;
 
-    if (!email || !password || !full_name || !role) {
-      throw { statusCode: 400, message: 'Vui lòng điền đầy đủ các thông tin bắt buộc (Email, Mật khẩu, Họ tên, Vai trò).' };
+    if (!email || !full_name || !role) {
+      throw { statusCode: 400, message: 'Vui lòng điền đầy đủ các thông tin bắt buộc (Email, Họ tên, Vai trò).' };
     }
 
     // Kiểm tra trùng email
@@ -79,7 +80,10 @@ class UserService {
       }
     }
 
-    const passwordHash = await bcrypt.hash(password, 10);
+    const rawPassword = password && String(password).trim()
+      ? String(password)
+      : crypto.randomBytes(24).toString('hex');
+    const passwordHash = await bcrypt.hash(rawPassword, 10);
 
     const res = db.run(`
       INSERT INTO users (student_code, email, password_hash, full_name, role, faculty_id, class_name, academic_year, is_active)

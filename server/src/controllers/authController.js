@@ -36,7 +36,7 @@ class AuthController {
 
   async getMe(req, res, next) {
     try {
-      const user = await authService.getMe(req.user.id);
+      const user = await authService.getMe(req.user.id, req.user);
       res.status(200).json({
         success: true,
         data: user
@@ -48,8 +48,21 @@ class AuthController {
 
   async updateProfile(req, res, next) {
     try {
-      const result = await authService.updateProfile(req.user.id, req.body);
+      const result = await authService.updateProfile(req.user.id, req.body, req.user);
       res.status(200).json(result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async switchRole(req, res, next) {
+    try {
+      const result = await authService.switchRole(req.user.id, req.body?.role);
+      res.status(200).json({
+        success: true,
+        message: `Đã chuyển sang giao diện vai trò ${result.user.role}`,
+        data: result
+      });
     } catch (error) {
       next(error);
     }

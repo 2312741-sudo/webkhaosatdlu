@@ -84,15 +84,60 @@ async function runTests() {
   verifiedEmail = 'nguoila@dlu.edu.vn';
   await expectError(() => authService.loginWithDluGoogle({ idToken: 'verified-token' }), 403);
   console.log('  - Không tự cấp quyền Cán bộ cho email không phải sinh viên');
-  authService.verifyGoogleToken = originalVerify;
 
-  // Chế độ demo cục bộ: chỉ vào được tài khoản sinh viên
+  // Bootstrap Admin email (2312741@dlu.edu.vn) đăng nhập qua Google OAuth thật -> tự động nhận quyền ADMIN
+  verifiedEmail = '2312741@dlu.edu.vn';
+  const bootstrapAdminAuth = await authService.loginWithDluGoogle({ idToken: 'verified-token' });
+  assert.strictEqual(bootstrapAdminAuth.user.role, 'ADMIN', 'Email bootstrap phải tự động có quyền ADMIN');
+  assert.strictEqual(bootstrapAdminAuth.user.baseRole, 'ADMIN');
+  assert.strictEqual(bootstrapAdminAuth.user.isRoleSwitched, false);
+
+  // Ngay cả khi tài khoản đó trước đó từng là STUDENT, đăng nhập Google thật vẫn được nâng lên ADMIN
+  db.run("UPDATE users SET role = 'STUDENT' WHERE id = ?", [bootstrapAdminAuth.user.id]);
+  const promotedAdminAuth = await authService.loginWithDluGoogle({ idToken: 'verified-token' });
+  assert.strictEqual(promotedAdminAuth.user.role, 'ADMIN', 'Email bootstrap phải được đồng bộ lên ADMIN khi xác thực Google thật');
+  authService.verifyGoogleToken = originalVerify;
+  console.log('  - Tự động cấp quyền ADMIN cho email bootstrap (2312741@dlu.edu.vn) qua Google SSO');
+
+  // Chế độ demo cục bộ: chỉ vào được tài khoản sinh viên (bootstrap admin cũng bị chặn)
   process.env.ALLOW_DEV_GOOGLE_LOGIN = 'true';
   await expectError(() => authService.loginWithDluGoogle({ email: 'admin@dlu.edu.vn' }), 403);
+  await expectError(() => authService.loginWithDluGoogle({ email: '2312741@dlu.edu.vn' }), 403);
   const devStudent = await authService.loginWithDluGoogle({ email: '2211236@dlu.edu.vn' });
   assert.strictEqual(devStudent.user.role, 'STUDENT');
   delete process.env.ALLOW_DEV_GOOGLE_LOGIN;
   console.log('  - Chế độ demo Google chỉ áp dụng cho tài khoản sinh viên');
+
+  // Admin chuyển đổi vai trò xem thử (Role Switcher) & phân quyền bảo mật
+  const switchedToStudent = await authService.switchRole(bootstrapAdminAuth.user.id, 'STUDENT');
+  assert.strictEqual(switchedToStudent.user.role, 'STUDENT');
+  assert.strictEqual(switchedToStudent.user.baseRole, 'ADMIN');
+  assert.strictEqual(switchedToStudent.user.isRoleSwitched, true);
+
+  const switchedToStaff = await authService.switchRole(bootstrapAdminAuth.user.id, 'STAFF');
+  assert.strictEqual(switchedToStaff.user.role, 'STAFF');
+  assert.strictEqual(switchedToStaff.user.baseRole, 'ADMIN');
+  assert.strictEqual(switchedToStaff.user.isRoleSwitched, true);
+
+  const switchedBackAdmin = await authService.switchRole(bootstrapAdminAuth.user.id, 'ADMIN');
+  assert.strictEqual(switchedBackAdmin.user.role, 'ADMIN');
+  assert.strictEqual(switchedBackAdmin.user.baseRole, 'ADMIN');
+  assert.strictEqual(switchedBackAdmin.user.isRoleSwitched, false);
+
+  await expectError(() => authService.switchRole(bootstrapAdminAuth.user.id, 'SUPERADMIN'), 400);
+  await expectError(() => authService.switchRole(studentAuth.user.id, 'ADMIN'), 403);
+  await expectError(() => authService.switchRole(staffAuth.user.id, 'ADMIN'), 403);
+  console.log('  - Admin chuyển vai trò xem thử (ADMIN / STAFF / STUDENT) và chặn non-admin thành công');
+
+  // Tạo tài khoản Google SSO không cần mật khẩu từ Admin
+  const ssoStaffUser = await userService.createUser({
+    email: 'canbo.sso@dlu.edu.vn',
+    full_name: 'Cán bộ SSO Test',
+    role: 'STAFF',
+    faculty_id: 1
+  }, adminAuth.user);
+  assert.strictEqual(ssoStaffUser.role, 'STAFF');
+  console.log('  - Admin tạo tài khoản Google SSO không cần mật khẩu thành công');
 
   // Test wrong password
   try {
@@ -252,6 +297,14 @@ async function runTests() {
   const anonRow = db.get('SELECT ip_address FROM survey_responses WHERE id = ?', [anonResult.responseId]);
   assert.strictEqual(anonRow.ip_address, null, 'Khảo sát ẩn danh không được lưu IP');
   console.log('  - Khảo sát ẩn danh không lưu địa chỉ IP');
+
+  // Admin chuyển sang vai trò STUDENT có thể tham gia làm và nộp khảo sát như sinh viên
+  const adminAsStudent = await authService.switchRole(bootstrapAdminAuth.user.id, 'STUDENT');
+  const adminAsStudentSubmit = await responseService.submitSurveyResponse(anonSurvey.id, {
+    answers: [{ question_id: anonQ.id, text_answer: 'Test dưới vai trò Sinh viên' }]
+  }, adminAsStudent.user, '127.0.0.1');
+  assert(adminAsStudentSubmit.success, 'Admin chuyển sang vai trò STUDENT phải nộp được khảo sát');
+  console.log('  - Admin chuyển sang vai trò STUDENT làm và nộp khảo sát thành công');
 
   // Sinh viên tự chọn chế độ Ẩn danh (is_anonymous: true) trên khảo sát thông thường
   const student9Auth = await authService.login('2211250', '123456'); // Trần Đức Trọng

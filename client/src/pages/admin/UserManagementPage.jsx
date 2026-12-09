@@ -377,14 +377,13 @@ export default function UserManagementPage() {
           {!editingUserId && (
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Mật khẩu ban đầu <span className="text-rose-500">*</span>
+                Mật khẩu (tùy chọn — bỏ trống nếu dùng Google DLU SSO)
               </label>
               <input
                 type="password"
-                required
                 value={userForm.password}
                 onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
-                placeholder="Tối thiểu 6 ký tự"
+                placeholder="Bỏ trống nếu đăng nhập bằng Google DLU (@dlu.edu.vn)"
                 className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-dlu-primary font-medium"
               />
             </div>
