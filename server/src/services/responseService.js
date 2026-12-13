@@ -81,11 +81,12 @@ class ResponseService {
           ? Math.round((new Date(survey.end_time).getTime() - Date.now()) / 3600000)
           : null;
         survey.hours_remaining = hoursRemaining;
+        survey.is_expired = Boolean(survey.end_time && new Date(survey.end_time).getTime() <= Date.now());
         survey.is_expiring_soon = Boolean(
           survey.status === 'PUBLISHED' &&
           !survey.has_submitted &&
+          !survey.is_expired &&
           hoursRemaining !== null &&
-          hoursRemaining > 0 &&
           hoursRemaining <= 72
         );
         eligibleSurveys.push(survey);

@@ -354,7 +354,7 @@ class EmailReminderService {
     return {
       reminders,
       expiring_surveys: expiringSurveys,
-      pending_reminder_count: reminders.filter(r => !r.has_submitted && r.survey_status === 'PUBLISHED').length
+      pending_reminder_count: reminders.filter(r => !r.has_submitted && r.survey_status === 'PUBLISHED' && (r.hours_remaining === null || r.hours_remaining > 0)).length
     };
   }
 

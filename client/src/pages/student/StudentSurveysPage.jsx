@@ -54,16 +54,27 @@ export default function StudentSurveysPage() {
     }
   };
 
-  // Tính toán danh sách khảo sát chưa nộp cần nhắc hạn
+  // Khảo sát đã quá hạn chót (end_time đã trôi qua)
+  const isExpired = (s) => {
+    if (!s.end_time) return false;
+    const endMs = new Date(s.end_time).getTime();
+    return !Number.isNaN(endMs) && endMs <= Date.now();
+  };
+
+  // Còn có thể làm: đang mở, chưa nộp và chưa quá hạn
+  const isOpenPending = (s) => !s.has_submitted && s.status === 'PUBLISHED' && !isExpired(s);
+
+  // Tính toán danh sách khảo sát chưa nộp cần nhắc hạn (bỏ qua khảo sát đã hết hạn)
   const getDeadlineAlerts = () => {
     const now = Date.now();
     const pendingWithDeadline = surveys
-      .filter((s) => !s.has_submitted && s.status === 'PUBLISHED' && s.end_time)
+      .filter((s) => isOpenPending(s) && s.end_time)
       .map((s) => {
         const endMs = new Date(s.end_time).getTime();
-        const diffHours = Math.max(0, Math.round((endMs - now) / (1000 * 60 * 60)));
+        const diffMs = endMs - now;
+        const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
         const diffDays = Math.floor(diffHours / 24);
-        const isExpiringSoon = s.is_expiring_soon || diffHours <= 72;
+        const isExpiringSoon = diffHours < 72;
 
         // Kiểm tra xem có log email từ reminderData không
         const logs = Array.isArray(reminderData?.reminders)
@@ -76,8 +87,8 @@ export default function StudentSurveysPage() {
         );
 
         let remainingLabel = '';
-        if (diffHours <= 0) {
-          remainingLabel = 'Hết hạn hôm nay';
+        if (diffHours < 1) {
+          remainingLabel = `Sắp hết hạn: còn ${Math.max(1, Math.ceil(diffMs / 60000))} phút`;
         } else if (diffHours < 24) {
           remainingLabel = `Sắp hết hạn: còn ${diffHours} giờ`;
         } else if (diffDays <= 3) {
@@ -103,12 +114,12 @@ export default function StudentSurveysPage() {
   const deadlineAlerts = getDeadlineAlerts();
 
   const filteredSurveys = surveys.filter((s) => {
-    if (filter === 'PENDING') return !s.has_submitted && s.status === 'PUBLISHED';
+    if (filter === 'PENDING') return isOpenPending(s);
     if (filter === 'COMPLETED') return s.has_submitted;
     return true;
   });
 
-  const pendingCount = surveys.filter(s => !s.has_submitted && s.status === 'PUBLISHED').length;
+  const pendingCount = surveys.filter(isOpenPending).length;
   const completedCount = surveys.filter(s => s.has_submitted).length;
   const isDefaultName = user?.fullName?.startsWith('Sinh viên ');
 
@@ -383,6 +394,13 @@ export default function StudentSurveysPage() {
                       className="w-full py-2.5 px-4 rounded-xl bg-slate-100 text-slate-400 text-xs font-semibold cursor-not-allowed"
                     >
                       Khảo sát đã đóng
+                    </button>
+                  ) : isExpired(survey) ? (
+                    <button
+                      disabled
+                      className="w-full py-2.5 px-4 rounded-xl bg-slate-100 text-slate-400 text-xs font-semibold cursor-not-allowed"
+                    >
+                      Đã hết hạn khảo sát
                     </button>
                   ) : (
                     <Link
