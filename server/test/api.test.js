@@ -381,8 +381,13 @@ async function runTests() {
 
   // 8. Test Automatic & Manual Email Reminder System
   console.log('👉 Kiểm tra Module 7: Hệ thống Tự động Gửi Email Nhắc nhở Khảo sát Sắp đến hạn...');
+  delete process.env.BREVO_API_KEY;
+  delete process.env.RESEND_API_KEY;
+  delete process.env.SMTP_HOST;
+
   const reminderStatusBefore = await emailReminderService.getSurveyReminderStatus(2);
   assert.strictEqual(reminderStatusBefore.is_expiring_soon, true, 'Khảo sát 2 (còn 48h) phải ở trạng thái sắp hết hạn');
+  assert.strictEqual(reminderStatusBefore.delivery_mode, 'SIMULATED');
   assert(reminderStatusBefore.pending_count > 0, 'Phải xác định được danh sách sinh viên chưa làm Khảo sát 2');
 
   // Quét tự động lần 1: gửi email cho tất cả sinh viên chưa hoàn thành Khảo sát 2
@@ -425,6 +430,53 @@ async function runTests() {
   });
   assert.strictEqual(manualForceSend.sent_count, reminderStatusBefore.pending_count - 1, 'Gửi nhắc nhở cưỡng bức chỉ gửi cho sinh viên chưa nộp bài');
   console.log('  - Tự động loại sinh viên đã nộp bài khỏi danh sách nhắc hạn thành công');
+
+  // Kiểm tra gửi email thật qua Brevo & Resend HTTP API (giả lập fetch) + đường dẫn /survey/:token
+  const originalFetch = global.fetch;
+  let lastFetchCall = null;
+  global.fetch = async (url, opts) => {
+    lastFetchCall = { url, body: JSON.parse(opts.body) };
+    return {
+      ok: true,
+      status: 201,
+      json: async () => ({ messageId: '<test-msg-id@brevo>' })
+    };
+  };
+
+  process.env.BREVO_API_KEY = 'xkeysib-test-key';
+  process.env.MAIL_FROM_EMAIL = 'notify@dlu.edu.vn';
+  const brevoTest = await emailReminderService.sendTestReminder(2, '2312741@dlu.edu.vn', staffAuth.user);
+  assert.strictEqual(brevoTest.status, 'SENT');
+  assert.strictEqual(brevoTest.provider, 'BREVO');
+  assert(lastFetchCall.url.includes('api.brevo.com'), 'Phải gọi endpoint Brevo HTTP API');
+  assert(lastFetchCall.body.htmlContent.includes('/survey/dlu-thuvien-2025'), 'Link trong email phải trỏ đúng route /survey/:token');
+
+  // Nếu API báo lỗi -> trả FAILED thay vì ngụy trang thành SIMULATED
+  global.fetch = async () => ({
+    ok: false,
+    status: 401,
+    json: async () => ({ message: 'Invalid API key' })
+  });
+  const failedTest = await emailReminderService.sendTestReminder(2, '2312741@dlu.edu.vn', staffAuth.user);
+  assert.strictEqual(failedTest.status, 'FAILED');
+  assert.strictEqual(failedTest.error_message, 'Invalid API key');
+
+  // Kiểm tra Resend HTTP API
+  delete process.env.BREVO_API_KEY;
+  delete process.env.MAIL_FROM_EMAIL;
+  process.env.RESEND_API_KEY = 're_test_key';
+  global.fetch = async (url, opts) => {
+    lastFetchCall = { url, body: JSON.parse(opts.body) };
+    return { ok: true, status: 200, json: async () => ({ id: 're_123' }) };
+  };
+  const resendTest = await emailReminderService.sendTestReminder(2, '2312741@dlu.edu.vn', staffAuth.user);
+  assert.strictEqual(resendTest.status, 'SENT');
+  assert.strictEqual(resendTest.provider, 'RESEND');
+  assert(lastFetchCall.url.includes('api.resend.com'), 'Phải gọi endpoint Resend HTTP API');
+
+  delete process.env.RESEND_API_KEY;
+  global.fetch = originalFetch;
+  console.log('  - Cổng gửi email HTTPS (Brevo / Resend), xử lý lỗi FAILED & link /survey/:token hoạt động chính xác');
   console.log('✅ Module 7 PASS!\n');
 
   console.log('🎉 TẤT CẢ CÁC MODULE BACKEND ĐÃ ĐẠT 100% KIỂM THỬ THÀNH CÔNG!');

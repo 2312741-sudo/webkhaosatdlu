@@ -7,11 +7,77 @@ class EmailReminderService {
     this.schedulerTimer = null;
   }
 
+  parseDate(value) {
+    if (!value) return null;
+    const str = String(value).trim();
+    const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(str) ? str.replace(' ', 'T') : str;
+    const d = new Date(normalized);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  /**
+   * Kiểm tra nhà cung cấp gửi email đã được cấu hình
+   * Thứ tự ưu tiên: Brevo HTTP API -> Resend HTTP API -> SMTP (nodemailer) -> SIMULATED
+   */
+  getMailProviderConfig() {
+    const senderName = (process.env.MAIL_FROM_NAME || 'Hệ thống Khảo sát DLU').trim();
+    const senderEmail = (
+      process.env.BREVO_SENDER_EMAIL ||
+      process.env.MAIL_FROM_EMAIL ||
+      process.env.SMTP_USER ||
+      ''
+    ).trim();
+
+    if (process.env.BREVO_API_KEY && process.env.BREVO_API_KEY.trim()) {
+      return {
+        provider: 'BREVO',
+        label: 'Brevo HTTP API (HTTPS)',
+        apiKey: process.env.BREVO_API_KEY.trim(),
+        senderEmail,
+        senderName
+      };
+    }
+
+    if (process.env.RESEND_API_KEY && process.env.RESEND_API_KEY.trim()) {
+      return {
+        provider: 'RESEND',
+        label: 'Resend HTTP API (HTTPS)',
+        apiKey: process.env.RESEND_API_KEY.trim(),
+        fromAddress: (
+          process.env.RESEND_FROM ||
+          process.env.MAIL_FROM ||
+          (senderEmail ? `${senderName} <${senderEmail}>` : 'DLU Survey <onboarding@resend.dev>')
+        ).trim(),
+        senderEmail,
+        senderName
+      };
+    }
+
+    if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
+      return {
+        provider: 'SMTP',
+        label: `SMTP (${process.env.SMTP_HOST})`,
+        senderEmail: senderEmail || process.env.SMTP_USER.trim(),
+        senderName
+      };
+    }
+
+    return {
+      provider: 'SIMULATED',
+      label: 'Chế độ mô phỏng (Chưa cấu hình BREVO_API_KEY / RESEND_API_KEY / SMTP)',
+      senderEmail,
+      senderName
+    };
+  }
+
   /**
    * Tạo nội dung HTML Email nhắc nhở khảo sát chuẩn nhận diện Trường Đại học Đà Lạt (DLU)
    */
   buildReminderEmailHtml({ studentName, studentCode, surveyTitle, endTime, hoursRemaining, surveyLink }) {
-    const deadlineStr = endTime ? new Date(endTime).toLocaleString('vi-VN') : 'Sắp hết hạn';
+    const parsedEnd = this.parseDate(endTime);
+    const deadlineStr = parsedEnd
+      ? parsedEnd.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
+      : 'Sắp hết hạn';
     const urgencyBadge = hoursRemaining !== null && hoursRemaining <= 48
       ? `<span style="background:#dc2626;color:#fff;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;">KHẨN: Còn khoảng ${Math.max(1, hoursRemaining)} giờ</span>`
       : `<span style="background:#d97706;color:#fff;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;">Sắp đến hạn (${Math.max(1, hoursRemaining || 24)} giờ)</span>`;
@@ -47,35 +113,136 @@ class EmailReminderService {
   }
 
   /**
-   * Gửi email qua SMTP (nếu cấu hình) hoặc giả lập gửi email an toàn (SIMULATED)
+   * Gửi email qua HTTP API (Brevo / Resend), SMTP (nodemailer), hoặc mô phỏng (SIMULATED)
    */
   async dispatchEmail({ to, subject, html }) {
-    const smtpHost = process.env.SMTP_HOST;
-    const smtpUser = process.env.SMTP_USER;
-    const smtpPass = process.env.SMTP_PASS;
+    const config = this.getMailProviderConfig();
 
-    if (smtpHost && smtpUser && smtpPass) {
+    if (config.provider === 'BREVO') {
+      if (!config.senderEmail) {
+        return {
+          status: 'FAILED',
+          provider: 'BREVO',
+          previewUrl: null,
+          errorMessage: 'Thiếu MAIL_FROM_EMAIL (hoặc BREVO_SENDER_EMAIL) đã xác thực trên Brevo.'
+        };
+      }
+
       try {
-        // Thử nạp nodemailer nếu môi trường có cài đặt
+        const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+          method: 'POST',
+          headers: {
+            'api-key': config.apiKey,
+            'content-type': 'application/json',
+            accept: 'application/json'
+          },
+          body: JSON.stringify({
+            sender: { name: config.senderName, email: config.senderEmail },
+            to: [{ email: to }],
+            subject,
+            htmlContent: html
+          })
+        });
+
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          return {
+            status: 'FAILED',
+            provider: 'BREVO',
+            previewUrl: null,
+            errorMessage: payload.message || `Brevo HTTP ${res.status}`
+          };
+        }
+
+        return {
+          status: 'SENT',
+          provider: 'BREVO',
+          previewUrl: payload.messageId ? `brevo://message/${payload.messageId}` : null,
+          errorMessage: null
+        };
+      } catch (err) {
+        return {
+          status: 'FAILED',
+          provider: 'BREVO',
+          previewUrl: null,
+          errorMessage: err.message
+        };
+      }
+    }
+
+    if (config.provider === 'RESEND') {
+      try {
+        const res = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${config.apiKey}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            from: config.fromAddress,
+            to: [to],
+            subject,
+            html
+          })
+        });
+
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          return {
+            status: 'FAILED',
+            provider: 'RESEND',
+            previewUrl: null,
+            errorMessage: payload.message || `Resend HTTP ${res.status}`
+          };
+        }
+
+        return {
+          status: 'SENT',
+          provider: 'RESEND',
+          previewUrl: payload.id ? `resend://message/${payload.id}` : null,
+          errorMessage: null
+        };
+      } catch (err) {
+        return {
+          status: 'FAILED',
+          provider: 'RESEND',
+          previewUrl: null,
+          errorMessage: err.message
+        };
+      }
+    }
+
+    if (config.provider === 'SMTP') {
+      try {
         // eslint-disable-next-line global-require
         const nodemailer = require('nodemailer');
+        const port = Number(process.env.SMTP_PORT) || 587;
         const transporter = nodemailer.createTransport({
-          host: smtpHost,
-          port: Number(process.env.SMTP_PORT) || 587,
-          secure: Number(process.env.SMTP_PORT) === 465,
-          auth: { user: smtpUser, pass: smtpPass }
+          host: process.env.SMTP_HOST,
+          port,
+          secure: port === 465,
+          auth: {
+            user: process.env.SMTP_USER,
+            pass: process.env.SMTP_PASS
+          }
         });
-        await transporter.sendMail({
-          from: process.env.SMTP_FROM || `"Hệ thống Khảo sát DLU" <${smtpUser}>`,
+        const info = await transporter.sendMail({
+          from: process.env.SMTP_FROM || `"${config.senderName}" <${config.senderEmail}>`,
           to,
           subject,
           html
         });
-        return { status: 'SENT', previewUrl: null, errorMessage: null };
+        return {
+          status: 'SENT',
+          provider: 'SMTP',
+          previewUrl: info?.messageId ? `smtp://message/${info.messageId}` : null,
+          errorMessage: null
+        };
       } catch (err) {
         return {
-          status: 'SIMULATED',
-          previewUrl: `simulated://dlu-mail/${encodeURIComponent(to)}/${Date.now()}`,
+          status: 'FAILED',
+          provider: 'SMTP',
+          previewUrl: null,
           errorMessage: err.message
         };
       }
@@ -83,6 +250,7 @@ class EmailReminderService {
 
     return {
       status: 'SIMULATED',
+      provider: 'SIMULATED',
       previewUrl: `simulated://dlu-mail/${encodeURIComponent(to)}/${Date.now()}`,
       errorMessage: null
     };
@@ -92,10 +260,9 @@ class EmailReminderService {
    * Tính số giờ còn lại đến hạn đóng khảo sát
    */
   computeHoursRemaining(endTime) {
-    if (!endTime) return null;
-    const endMs = new Date(endTime).getTime();
-    if (Number.isNaN(endMs)) return null;
-    return Math.round((endMs - Date.now()) / 3600000);
+    const parsed = this.parseDate(endTime);
+    if (!parsed) return null;
+    return Math.round((parsed.getTime() - Date.now()) / 3600000);
   }
 
   /**
@@ -178,8 +345,12 @@ class EmailReminderService {
       LIMIT 50
     `, [surveyId]);
 
+    const providerConfig = this.getMailProviderConfig();
+
     return {
       survey,
+      delivery_mode: providerConfig.provider,
+      delivery_mode_label: providerConfig.label,
       total_eligible: eligibleStudents.length,
       submitted_count: submittedCount,
       pending_count: pendingStudents.length,
@@ -195,15 +366,20 @@ class EmailReminderService {
    */
   async sendSurveyReminders(surveyId, { triggerType = 'MANUAL_STAFF', force = false, actorUserId = null } = {}) {
     const statusInfo = await this.getSurveyReminderStatus(surveyId);
-    const { survey, pending_students: pendingStudents, hours_remaining: hoursRemaining } = statusInfo;
+    const { survey, pending_students: pendingStudents, hours_remaining: hoursRemaining, delivery_mode: deliveryMode } = statusInfo;
 
     if (survey.status !== 'PUBLISHED') {
       throw { statusCode: 400, message: 'Chỉ có thể gửi email nhắc nhở cho khảo sát đang mở (PUBLISHED).' };
     }
 
+    const parsedEnd = this.parseDate(survey.end_time);
+    if (parsedEnd && parsedEnd.getTime() <= Date.now()) {
+      throw { statusCode: 400, message: 'Khảo sát này đã quá hạn chót. Vui lòng gia hạn thời gian trước khi gửi email nhắc nhở.' };
+    }
+
     const validTrigger = triggerType === 'AUTO_CRON' ? 'AUTO_CRON' : 'MANUAL_STAFF';
     const clientBaseUrl = (process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0].trim().replace(/\/$/, '');
-    const surveyLink = `${clientBaseUrl}/surveys/take/${survey.access_token || survey.id}`;
+    const surveyLink = `${clientBaseUrl}/survey/${survey.access_token || survey.id}`;
 
     const sentReminders = [];
     let skippedCount = 0;
@@ -219,6 +395,7 @@ class EmailReminderService {
           SELECT id, sent_at
           FROM email_reminders
           WHERE survey_id = ? AND student_id = ?
+            AND status IN ('SENT', 'SIMULATED')
             AND sent_at >= datetime('now', '-24 hours')
           LIMIT 1
         `, [survey.id, student.id]);
@@ -265,25 +442,91 @@ class EmailReminderService {
       sentReminders.push(createdRecord);
     }
 
+    const actualSentCount = sentReminders.filter(r => r.status === 'SENT').length;
+    const simulatedCount = sentReminders.filter(r => r.status === 'SIMULATED').length;
+    const failedCount = sentReminders.filter(r => r.status === 'FAILED').length;
+    const deliveredCount = actualSentCount + simulatedCount;
+
     if (sentReminders.length > 0) {
       logAction(
         actorUserId,
         'SEND_EMAIL_REMINDERS',
         'SURVEY',
         survey.id,
-        `Gửi ${sentReminders.length} email nhắc nhở (${validTrigger}) cho khảo sát ID ${survey.id}`
+        `Gửi nhắc nhở (${validTrigger}, ${deliveryMode}) cho khảo sát ID ${survey.id}: ${actualSentCount} gửi thật, ${simulatedCount} mô phỏng, ${failedCount} lỗi`
       );
     }
 
     return {
       survey_id: survey.id,
       survey_title: survey.title,
+      delivery_mode: deliveryMode,
       total_eligible: statusInfo.total_eligible,
       submitted_count: statusInfo.submitted_count,
       pending_count: statusInfo.pending_count,
-      sent_count: sentReminders.length,
+      sent_count: deliveredCount,
+      actual_sent_count: actualSentCount,
+      simulated_count: simulatedCount,
+      failed_count: failedCount,
       skipped_count: skippedCount,
       reminders: sentReminders
+    };
+  }
+
+  /**
+   * Gửi 1 email nhắc hạn kiểm thử tới địa chỉ email chỉ định (dành cho Cán bộ/Admin xác minh cổng gửi thư)
+   */
+  async sendTestReminder(surveyId, recipientEmail, actorUser) {
+    const email = String(recipientEmail || actorUser?.email || '').trim().toLowerCase();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw { statusCode: 400, message: 'Địa chỉ email nhận thử nghiệm không hợp lệ.' };
+    }
+
+    const survey = db.get('SELECT * FROM surveys WHERE id = ?', [surveyId]);
+    if (!survey) {
+      throw { statusCode: 404, message: 'Không tìm thấy phiếu khảo sát.' };
+    }
+
+    const hoursRemaining = this.computeHoursRemaining(survey.end_time);
+    const clientBaseUrl = (process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0].trim().replace(/\/$/, '');
+    const surveyLink = `${clientBaseUrl}/survey/${survey.access_token || survey.id}`;
+    const subject = `[Kiểm thử Nhắc hạn DLU] V/v hoàn thành phiếu: ${survey.title}`;
+    const html = this.buildReminderEmailHtml({
+      studentName: actorUser?.fullName || 'Cán bộ / Sinh viên DLU',
+      studentCode: actorUser?.studentCode || '',
+      surveyTitle: survey.title,
+      endTime: survey.end_time,
+      hoursRemaining,
+      surveyLink
+    });
+
+    const mailResult = await this.dispatchEmail({ to: email, subject, html });
+
+    const matchedStudent = db.get('SELECT id, full_name FROM users WHERE LOWER(email) = ?', [email]);
+    if (matchedStudent) {
+      db.run(`
+        INSERT INTO email_reminders (survey_id, student_id, recipient_email, student_name, subject, status, trigger_type, preview_url, error_message)
+        VALUES (?, ?, ?, ?, ?, ?, 'MANUAL_STAFF', ?, ?)
+      `, [
+        survey.id,
+        matchedStudent.id,
+        email,
+        matchedStudent.full_name,
+        subject,
+        mailResult.status,
+        mailResult.previewUrl,
+        mailResult.errorMessage
+      ]);
+    }
+
+    logAction(actorUser?.id, 'SEND_TEST_REMINDER', 'SURVEY', survey.id, `Gửi email nhắc hạn thử tới ${email}: ${mailResult.status}${mailResult.errorMessage ? ` (${mailResult.errorMessage})` : ''}`);
+
+    return {
+      recipient_email: email,
+      status: mailResult.status,
+      provider: mailResult.provider,
+      preview_url: mailResult.previewUrl,
+      error_message: mailResult.errorMessage
     };
   }
 
@@ -300,9 +543,9 @@ class EmailReminderService {
 
     const nowMs = Date.now();
     const expiringSurveys = publishedSurveys.filter(s => {
-      const endMs = new Date(s.end_time).getTime();
-      if (Number.isNaN(endMs)) return false;
-      const diffHours = (endMs - nowMs) / 3600000;
+      const parsedEnd = this.parseDate(s.end_time);
+      if (!parsedEnd) return false;
+      const diffHours = (parsedEnd.getTime() - nowMs) / 3600000;
       return diffHours > 0 && diffHours <= withinHours;
     });
 

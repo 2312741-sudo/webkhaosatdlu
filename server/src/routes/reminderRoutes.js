@@ -12,6 +12,9 @@ router.get('/survey/:surveyId', authenticateToken, authorizeRoles('STAFF', 'ADMI
 // Cán bộ / Admin kích hoạt gửi email nhắc nhở cho sinh viên chưa làm bài của một khảo sát
 router.post('/survey/:surveyId/send', authenticateToken, authorizeRoles('STAFF', 'ADMIN'), reminderController.sendSurveyReminders);
 
+// Cán bộ / Admin gửi 1 email nhắc hạn thử tới email chỉ định để kiểm tra cấu hình
+router.post('/survey/:surveyId/test', authenticateToken, authorizeRoles('STAFF', 'ADMIN'), reminderController.sendTestReminder);
+
 // Cán bộ / Admin kích hoạt quét tự động toàn bộ khảo sát sắp đến hạn
 router.post('/scan', authenticateToken, authorizeRoles('STAFF', 'ADMIN'), reminderController.scanAutoReminders);
 

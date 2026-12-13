@@ -29,11 +29,42 @@ class ReminderController {
         force,
         actorUserId: req.user.id
       });
+      let message = 'Tất cả sinh viên chưa làm bài đã nhận email nhắc nhở trong 24 giờ qua (hoặc toàn bộ sinh viên đã hoàn thành).';
+      if (result.actual_sent_count > 0) {
+        message = `Đã gửi email thật thành công tới ${result.actual_sent_count} sinh viên qua ${result.delivery_mode}${result.failed_count > 0 ? ` (${result.failed_count} lỗi)` : ''}.`;
+      } else if (result.failed_count > 0) {
+        const firstErr = result.reminders.find(r => r.status === 'FAILED')?.error_message;
+        message = `Gửi email thất bại cho ${result.failed_count} sinh viên${firstErr ? `: ${firstErr}` : '.'}`;
+      } else if (result.simulated_count > 0) {
+        message = `Đã ghi nhận ${result.simulated_count} lượt nhắc nhở ở chế độ MÔ PHỎNG (chưa cấu hình BREVO_API_KEY / RESEND_API_KEY / SMTP).`;
+      }
+
+      res.status(200).json({
+        success: result.failed_count === 0 || result.actual_sent_count > 0,
+        message,
+        data: result
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async sendTestReminder(req, res, next) {
+    try {
+      const surveyId = Number(req.params.surveyId);
+      const result = await emailReminderService.sendTestReminder(surveyId, req.body?.email, req.user);
+      if (result.status === 'FAILED') {
+        return res.status(502).json({
+          success: false,
+          message: `Gửi email thử thất bại (${result.provider}): ${result.error_message || 'Lỗi không xác định'}`,
+          data: result
+        });
+      }
       res.status(200).json({
         success: true,
-        message: result.sent_count > 0
-          ? `Đã gửi thành công ${result.sent_count} email nhắc nhở cho sinh viên chưa làm khảo sát.`
-          : 'Tất cả sinh viên chưa làm bài đã nhận email nhắc nhở trong 24 giờ qua (hoặc toàn bộ sinh viên đã hoàn thành).',
+        message: result.status === 'SENT'
+          ? `Đã gửi email thử nghiệm thành công tới ${result.recipient_email} qua ${result.provider}!`
+          : `Đã mô phỏng gửi thử tới ${result.recipient_email} (chưa cấu hình BREVO_API_KEY / RESEND_API_KEY / SMTP).`,
         data: result
       });
     } catch (error) {
