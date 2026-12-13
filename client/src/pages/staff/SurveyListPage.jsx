@@ -201,7 +201,7 @@ export default function SurveyListPage() {
   const openReminderModal = async (survey) => {
     setSelectedReminderSurvey(survey);
     setReminderDetails(null);
-    setTestReminderEmail(user?.email || '');
+    setTestReminderEmail(user?.email || '2312741@dlu.edu.vn');
     setLoadingReminderDetails(true);
     try {
       const res = await api.get(`/reminders/survey/${survey.id}`);
@@ -642,9 +642,18 @@ export default function SurveyListPage() {
                   type="email"
                   value={testReminderEmail}
                   onChange={(e) => setTestReminderEmail(e.target.value)}
-                  placeholder="Nhập email muốn nhận thử (VD: 2312741@dlu.edu.vn)"
+                  placeholder="Nhập email muốn nhận thử (mặc định: 2312741@dlu.edu.vn)"
                   className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-dlu-primary"
                 />
+                {testReminderEmail.trim().toLowerCase() !== '2312741@dlu.edu.vn' && (
+                  <button
+                    type="button"
+                    onClick={() => setTestReminderEmail('2312741@dlu.edu.vn')}
+                    className="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold font-mono flex-shrink-0 transition cursor-pointer"
+                  >
+                    2312741@dlu.edu.vn
+                  </button>
+                )}
                 <button
                   type="submit"
                   disabled={sendingTestReminder}

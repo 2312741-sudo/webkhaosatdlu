@@ -389,6 +389,7 @@ async function runTests() {
   assert.strictEqual(reminderStatusBefore.is_expiring_soon, true, 'Khảo sát 2 (còn 48h) phải ở trạng thái sắp hết hạn');
   assert.strictEqual(reminderStatusBefore.delivery_mode, 'SIMULATED');
   assert(reminderStatusBefore.pending_count > 0, 'Phải xác định được danh sách sinh viên chưa làm Khảo sát 2');
+  assert.strictEqual(reminderStatusBefore.pending_students[0].email, '2312741@dlu.edu.vn', 'Tài khoản 2312741@dlu.edu.vn phải được cài sẵn và ưu tiên hàng đầu trong danh sách nhận mail');
 
   // Quét tự động lần 1: gửi email cho tất cả sinh viên chưa hoàn thành Khảo sát 2
   const autoScan1 = await emailReminderService.scanAndSendAutoReminders({ withinHours: 72 });

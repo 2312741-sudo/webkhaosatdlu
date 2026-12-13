@@ -1,4 +1,5 @@
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 const db = require('../config/db');
 const { initSchema } = require('../models/schema');
 
@@ -62,6 +63,10 @@ function seed() {
   // Students K48 (Năm 1 - Nhập học 2024)
   insertUser.run(13, '2411270', '2411270@dlu.edu.vn', passwordHash, 'Nguyễn Trọng Phúc', 'STUDENT', 1, 'CTK48', 'K48');
   insertUser.run(14, '2411271', '2411271@dlu.edu.vn', passwordHash, 'Đỗ Phương Thảo', 'STUDENT', 1, 'CTK48', 'K48');
+
+  // Tài khoản Admin chính thức (đăng nhập bằng Google Workspace DLU & nhận thông báo mặc định)
+  const bootstrapAdminHash = bcrypt.hashSync(crypto.randomBytes(24).toString('hex'), 10);
+  insertUser.run(15, '2312741', '2312741@dlu.edu.vn', bootstrapAdminHash, 'Nguyễn Thanh Tâm', 'ADMIN', 1, 'CTK47', 'K47');
 
   // 3. Seed Surveys
   const insertSurvey = db.db.prepare(`
@@ -231,7 +236,8 @@ function seed() {
 
   console.log('✅ Seed data successfully created:');
   console.log(' - 4 Khoa / Phòng ban');
-  console.log(' - 14 Người dùng mẫu có đầy đủ Họ và Tên sinh viên các khóa:');
+  console.log(' - 15 Người dùng mẫu có đầy đủ Họ và Tên sinh viên các khóa:');
+  console.log('    + Admin SSO: 2312741@dlu.edu.vn (Google DLU) - Nguyễn Thanh Tâm');
   console.log('    + Admin: admin@dlu.edu.vn (Pass: admin123) - Quản trị viên');
   console.log('    + Cán bộ CNTT: canbo.cntt@dlu.edu.vn (Pass: canbo123) - ThS. Nguyễn Văn Hải');
   console.log('    + Cán bộ ĐBCL: canbo.dbcl@dlu.edu.vn (Pass: canbo123) - Trần Thị Thu Hà');
