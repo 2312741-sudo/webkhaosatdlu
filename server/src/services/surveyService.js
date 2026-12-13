@@ -90,6 +90,31 @@ class SurveyService {
   }
 
   /**
+   * Chuẩn hóa và kiểm tra cặp thời gian mở / đóng khảo sát
+   */
+  normalizeAndValidateSchedule(startTimeInput, endTimeInput, fallbackStart = null, fallbackEnd = null) {
+    const parseField = (val, fallback) => {
+      if (val === undefined) return fallback;
+      if (val === null || String(val).trim() === '') return null;
+      const trimmed = String(val).trim();
+      const parsed = new Date(trimmed);
+      if (Number.isNaN(parsed.getTime())) {
+        throw { statusCode: 400, message: 'Định dạng thời gian mở hoặc đóng khảo sát không hợp lệ.' };
+      }
+      return trimmed;
+    };
+
+    const startTime = parseField(startTimeInput, fallbackStart);
+    const endTime = parseField(endTimeInput, fallbackEnd);
+
+    if (startTime && endTime && new Date(endTime) <= new Date(startTime)) {
+      throw { statusCode: 400, message: 'Thời gian kết thúc (hạn chót) phải sau thời gian mở khảo sát.' };
+    }
+
+    return { startTime, endTime };
+  }
+
+  /**
    * Tạo mới phiếu khảo sát
    */
   async createSurvey(data, user) {
@@ -99,6 +124,7 @@ class SurveyService {
       throw { statusCode: 400, message: 'Tiêu đề khảo sát không được để trống.' };
     }
 
+    const { startTime, endTime } = this.normalizeAndValidateSchedule(start_time, end_time);
     const accessToken = 'dlu-' + crypto.randomBytes(6).toString('hex');
     const facultyId = faculty_id || user.facultyId || null;
     const initialStatus = status && ['DRAFT', 'PUBLISHED', 'CLOSED'].includes(status) ? status : 'DRAFT';
@@ -113,8 +139,8 @@ class SurveyService {
         user.id,
         facultyId,
         initialStatus,
-        start_time || null,
-        end_time || null,
+        startTime,
+        endTime,
         is_anonymous ? 1 : 0,
         accessToken
       ]);
@@ -153,6 +179,12 @@ class SurveyService {
     }
 
     const { title, description, faculty_id, status, start_time, end_time, is_anonymous, targets } = data;
+    const { startTime, endTime } = this.normalizeAndValidateSchedule(
+      start_time,
+      end_time,
+      survey.start_time,
+      survey.end_time
+    );
 
     db.transaction((tx) => {
       tx.run(`
@@ -162,10 +194,10 @@ class SurveyService {
       `, [
         title !== undefined ? title.trim() : survey.title,
         description !== undefined ? description.trim() : survey.description,
-        faculty_id !== undefined ? faculty_id : survey.faculty_id,
+        faculty_id !== undefined ? (faculty_id || null) : survey.faculty_id,
         status !== undefined && ['DRAFT', 'PUBLISHED', 'CLOSED'].includes(status) ? status : survey.status,
-        start_time !== undefined ? start_time : survey.start_time,
-        end_time !== undefined ? end_time : survey.end_time,
+        startTime,
+        endTime,
         is_anonymous !== undefined ? (is_anonymous ? 1 : 0) : survey.is_anonymous,
         surveyId
       ]);

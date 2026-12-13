@@ -5,6 +5,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import Badge from '../../components/common/Badge';
 import HeroBanner from '../../components/common/HeroBanner';
 import ProfileModal from '../../components/common/ProfileModal';
+import { parseSurveyDate, formatSurveyDateTime } from '../../utils/dateTime';
 import { 
   ClipboardCheck, 
   Clock, 
@@ -56,9 +57,8 @@ export default function StudentSurveysPage() {
 
   // Khảo sát đã quá hạn chót (end_time đã trôi qua)
   const isExpired = (s) => {
-    if (!s.end_time) return false;
-    const endMs = new Date(s.end_time).getTime();
-    return !Number.isNaN(endMs) && endMs <= Date.now();
+    const endDate = parseSurveyDate(s.end_time);
+    return Boolean(endDate && endDate.getTime() <= Date.now());
   };
 
   // Còn có thể làm: đang mở, chưa nộp và chưa quá hạn
@@ -70,7 +70,8 @@ export default function StudentSurveysPage() {
     const pendingWithDeadline = surveys
       .filter((s) => isOpenPending(s) && s.end_time)
       .map((s) => {
-        const endMs = new Date(s.end_time).getTime();
+        const endDate = parseSurveyDate(s.end_time);
+        const endMs = endDate ? endDate.getTime() : 0;
         const diffMs = endMs - now;
         const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
         const diffDays = Math.floor(diffHours / 24);
@@ -94,7 +95,7 @@ export default function StudentSurveysPage() {
         } else if (diffDays <= 3) {
           remainingLabel = `Sắp hết hạn: còn ${diffDays} ngày (${diffHours} giờ)`;
         } else {
-          remainingLabel = `Còn ${diffDays} ngày (Hạn: ${new Date(s.end_time).toLocaleDateString('vi-VN')})`;
+          remainingLabel = `Còn ${diffDays} ngày (Hạn: ${endDate ? endDate.toLocaleDateString('vi-VN') : ''})`;
         }
 
         return {
@@ -216,7 +217,7 @@ export default function StudentSurveysPage() {
                     <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-3">
                       <span>Đơn vị: <strong className="text-slate-700">{item.faculty_name || 'Trường Đại học Đà Lạt'}</strong></span>
                       <span>•</span>
-                      <span>Hạn chót: <strong className="text-rose-700">{new Date(item.end_time).toLocaleString('vi-VN')}</strong></span>
+                      <span>Hạn chót: <strong className="text-rose-700">{formatSurveyDateTime(item.end_time)}</strong></span>
                     </div>
                   </div>
 
@@ -375,7 +376,7 @@ export default function StudentSurveysPage() {
                     {survey.end_time && (
                       <div className="flex items-center gap-1 text-slate-500 font-medium">
                         <Clock className="w-3.5 h-3.5" />
-                        <span>Hạn: {new Date(survey.end_time).toLocaleDateString('vi-VN')}</span>
+                        <span>Hạn: {parseSurveyDate(survey.end_time)?.toLocaleDateString('vi-VN')}</span>
                       </div>
                     )}
                   </div>

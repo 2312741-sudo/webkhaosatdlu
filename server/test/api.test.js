@@ -195,6 +195,20 @@ async function runTests() {
   assert.strictEqual(dupSurvey.questions.length, 2);
   assert.strictEqual(dupSurvey.status, 'DRAFT');
   console.log('  - Nhân bản khảo sát thành công');
+
+  // Chỉnh sửa thời hạn khảo sát (gia hạn / kiểm tra hợp lệ ngày / giữ nguyên targets)
+  const extendedEnd = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
+  const editedDeadlineSurvey = await surveyService.updateSurvey(newSurvey.id, {
+    end_time: extendedEnd,
+    status: 'PUBLISHED'
+  }, staffAuth.user);
+  assert.strictEqual(editedDeadlineSurvey.end_time, extendedEnd, 'Phải cập nhật được hạn chót mới');
+  assert.strictEqual(editedDeadlineSurvey.targets.length, 1, 'Cập nhật hạn không được làm mất đối tượng áp dụng hiện có');
+  await expectError(() => surveyService.updateSurvey(newSurvey.id, {
+    start_time: '2026-12-20T10:00:00.000Z',
+    end_time: '2026-12-19T10:00:00.000Z'
+  }, staffAuth.user), 400);
+  console.log('  - Chỉnh sửa và kiểm tra hợp lệ thời hạn khảo sát thành công');
   console.log('✅ Module 2 PASS!\n');
 
   // 4. Test Response & Anti-Duplicate Module

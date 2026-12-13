@@ -2,6 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import api from '../../services/api';
 import { useToast } from '../../contexts/ToastContext';
+import {
+  toDateTimeLocalInput,
+  fromDateTimeLocalInput,
+  addHoursFromNowOrValue
+} from '../../utils/dateTime';
 import { 
   ArrowLeft, 
   Save, 
@@ -60,8 +65,8 @@ export default function SurveyEditorPage() {
           description: s.description || '',
           faculty_id: s.faculty_id || '',
           status: s.status || 'DRAFT',
-          start_time: s.start_time ? s.start_time.substring(0, 16) : '',
-          end_time: s.end_time ? s.end_time.substring(0, 16) : '',
+          start_time: toDateTimeLocalInput(s.start_time),
+          end_time: toDateTimeLocalInput(s.end_time),
           is_anonymous: s.is_anonymous === 1,
           targets: s.targets && s.targets.length > 0 ? s.targets : [{ target_type: 'ALL', target_value: 'ALL' }]
         });
@@ -104,16 +109,29 @@ export default function SurveyEditorPage() {
       return;
     }
 
+    const startIso = fromDateTimeLocalInput(formData.start_time);
+    const endIso = fromDateTimeLocalInput(formData.end_time);
+    if (startIso && endIso && new Date(endIso) <= new Date(startIso)) {
+      toastError('Thời gian kết thúc (hạn chót) phải sau thời gian mở khảo sát.');
+      return;
+    }
+
+    const payload = {
+      ...formData,
+      start_time: startIso,
+      end_time: endIso
+    };
+
     setLoading(true);
     try {
       if (isEditing) {
-        const res = await api.put(`/surveys/${id}`, formData);
+        const res = await api.put(`/surveys/${id}`, payload);
         if (res.data.success) {
           success('Cập nhật thông tin khảo sát thành công!');
           navigate('/staff/surveys');
         }
       } else {
-        const res = await api.post('/surveys', formData);
+        const res = await api.post('/surveys', payload);
         if (res.data.success) {
           success('Tạo khảo sát thành công! Hãy tiếp tục thêm các câu hỏi.');
           navigate(`/staff/surveys/${res.data.data.id}/questions`);
@@ -239,6 +257,38 @@ export default function SurveyEditorPage() {
                 onChange={(e) => setFormData({ ...formData, end_time: e.target.value })}
                 className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-dlu-royal"
               />
+              <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                <span className="text-[11px] font-semibold text-slate-500 mr-1">Gia hạn nhanh:</span>
+                {[
+                  { label: '+24 giờ', hours: 24 },
+                  { label: '+3 ngày', hours: 72 },
+                  { label: '+7 ngày', hours: 168 },
+                  { label: '+30 ngày', hours: 720 }
+                ].map((preset) => (
+                  <button
+                    key={preset.hours}
+                    type="button"
+                    onClick={() =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        end_time: addHoursFromNowOrValue(prev.end_time, preset.hours)
+                      }))
+                    }
+                    className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-dlu-light hover:text-dlu-primary text-[11px] font-bold text-slate-700 transition cursor-pointer"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+                {formData.end_time && (
+                  <button
+                    type="button"
+                    onClick={() => setFormData((prev) => ({ ...prev, end_time: '' }))}
+                    className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-[11px] font-bold text-rose-700 transition cursor-pointer"
+                  >
+                    Xóa hạn
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 

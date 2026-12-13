@@ -24,8 +24,17 @@ import {
   Users,
   CheckCircle2,
   Clock,
-  History
+  History,
+  Settings,
+  Save
 } from 'lucide-react';
+import {
+  toDateTimeLocalInput,
+  fromDateTimeLocalInput,
+  addHoursFromNowOrValue,
+  isDeadlineExpired,
+  formatSurveyDateTime
+} from '../../utils/dateTime';
 
 export default function SurveyListPage() {
   const { success, error: toastError } = useToast();
@@ -42,6 +51,15 @@ export default function SurveyListPage() {
   const [reminderDetails, setReminderDetails] = useState(null);
   const [loadingReminderDetails, setLoadingReminderDetails] = useState(false);
   const [sendingSurveyReminders, setSendingSurveyReminders] = useState(false);
+
+  // Quick deadline edit modal states
+  const [deadlineModalSurvey, setDeadlineModalSurvey] = useState(null);
+  const [deadlineForm, setDeadlineForm] = useState({
+    start_time: '',
+    end_time: '',
+    status: 'PUBLISHED'
+  });
+  const [savingDeadline, setSavingDeadline] = useState(false);
 
   useEffect(() => {
     fetchSurveys();
@@ -109,6 +127,46 @@ export default function SurveyListPage() {
       }
     } catch (error) {
       toastError(error.response?.data?.message || 'Lỗi xóa khảo sát.');
+    }
+  };
+
+  // Open Quick Deadline Edit Modal
+  const openDeadlineModal = (survey) => {
+    setDeadlineModalSurvey(survey);
+    setDeadlineForm({
+      start_time: toDateTimeLocalInput(survey.start_time),
+      end_time: toDateTimeLocalInput(survey.end_time),
+      status: survey.status || 'PUBLISHED'
+    });
+  };
+
+  const handleSaveDeadline = async (e) => {
+    e.preventDefault();
+    if (!deadlineModalSurvey) return;
+
+    const startIso = fromDateTimeLocalInput(deadlineForm.start_time);
+    const endIso = fromDateTimeLocalInput(deadlineForm.end_time);
+    if (startIso && endIso && new Date(endIso) <= new Date(startIso)) {
+      toastError('Thời gian kết thúc (hạn chót) phải sau thời gian mở khảo sát.');
+      return;
+    }
+
+    setSavingDeadline(true);
+    try {
+      const res = await api.put(`/surveys/${deadlineModalSurvey.id}`, {
+        start_time: startIso,
+        end_time: endIso,
+        status: deadlineForm.status
+      });
+      if (res.data?.success) {
+        success('Đã cập nhật thời hạn khảo sát thành công!');
+        setDeadlineModalSurvey(null);
+        fetchSurveys();
+      }
+    } catch (error) {
+      toastError(error.response?.data?.message || 'Không thể cập nhật thời hạn khảo sát.');
+    } finally {
+      setSavingDeadline(false);
     }
   };
 
@@ -275,6 +333,11 @@ export default function SurveyListPage() {
               <div className="flex-1">
                 <div className="flex flex-wrap items-center gap-2 mb-2">
                   <Badge status={survey.status} />
+                  {survey.status === 'PUBLISHED' && isDeadlineExpired(survey.end_time) && (
+                    <span className="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full">
+                      Đã hết hạn
+                    </span>
+                  )}
                   <span className="text-[11px] font-bold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full">
                     {survey.question_count} câu hỏi
                   </span>
@@ -294,14 +357,26 @@ export default function SurveyListPage() {
                   {survey.description || 'Không có mô tả chi tiết.'}
                 </p>
 
-                <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-400 font-medium">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-400 font-medium">
                   <span>Người tạo: <strong className="text-slate-700">{survey.creator_name}</strong></span>
                   <span>•</span>
                   <span>Đơn vị: <strong className="text-slate-700">{survey.faculty_name || 'Toàn trường'}</strong></span>
-                  {survey.start_time && (
+                  {(survey.start_time || survey.end_time) && (
                     <>
                       <span>•</span>
-                      <span>Thời gian: {new Date(survey.start_time).toLocaleDateString('vi-VN')} - {new Date(survey.end_time).toLocaleDateString('vi-VN')}</span>
+                      <button
+                        type="button"
+                        onClick={() => openDeadlineModal(survey)}
+                        title="Bấm để chỉnh sửa nhanh thời hạn khảo sát"
+                        className="inline-flex items-center gap-1 text-slate-600 hover:text-dlu-primary font-semibold underline decoration-dotted cursor-pointer"
+                      >
+                        <Clock className="w-3.5 h-3.5 text-dlu-primary" />
+                        <span>
+                          {survey.start_time ? formatSurveyDateTime(survey.start_time) : 'Mở ngay'}
+                          {' → '}
+                          {survey.end_time ? formatSurveyDateTime(survey.end_time) : 'Không giới hạn'}
+                        </span>
+                      </button>
                     </>
                   )}
                 </div>
@@ -331,6 +406,27 @@ export default function SurveyListPage() {
                     <span>Nhắc hạn Email</span>
                   </button>
                 )}
+
+                {/* Edit Survey Deadline Quick Modal */}
+                <button
+                  type="button"
+                  onClick={() => openDeadlineModal(survey)}
+                  title="Chỉnh sửa / gia hạn thời gian khảo sát"
+                  className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Clock className="w-4 h-4 text-dlu-primary" />
+                  <span className="hidden sm:inline">Sửa hạn</span>
+                </button>
+
+                {/* Edit Survey Full Info */}
+                <Link
+                  to={`/staff/surveys/${survey.id}/edit`}
+                  title="Chỉnh sửa thông tin, hạn chót & đối tượng khảo sát"
+                  className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+                >
+                  <Settings className="w-4 h-4 text-slate-600" />
+                  <span className="hidden sm:inline">Chỉnh sửa</span>
+                </Link>
 
                 {/* Edit Questions */}
                 <Link
@@ -597,6 +693,129 @@ export default function SurveyListPage() {
             Không có dữ liệu nhắc hạn.
           </div>
         )}
+      </Modal>
+
+      {/* Quick Deadline Edit Modal */}
+      <Modal
+        isOpen={!!deadlineModalSurvey}
+        onClose={() => setDeadlineModalSurvey(null)}
+        title={`Chỉnh sửa Thời hạn: ${deadlineModalSurvey?.title || ''}`}
+        maxWidth="max-w-lg"
+      >
+        <form onSubmit={handleSaveDeadline} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                Thời gian mở khảo sát
+              </label>
+              <input
+                type="datetime-local"
+                value={deadlineForm.start_time}
+                onChange={(e) => setDeadlineForm({ ...deadlineForm, start_time: e.target.value })}
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-dlu-primary"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                Hạn chót (Đóng khảo sát)
+              </label>
+              <input
+                type="datetime-local"
+                value={deadlineForm.end_time}
+                onChange={(e) => setDeadlineForm({ ...deadlineForm, end_time: e.target.value })}
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-dlu-primary"
+              />
+            </div>
+          </div>
+
+          <div>
+            <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">
+              Gia hạn nhanh từ hiện tại / hạn hiện có:
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { label: '+24 giờ', hours: 24 },
+                { label: '+3 ngày', hours: 72 },
+                { label: '+7 ngày', hours: 168 },
+                { label: '+30 ngày', hours: 720 }
+              ].map((preset) => (
+                <button
+                  key={preset.hours}
+                  type="button"
+                  onClick={() =>
+                    setDeadlineForm((prev) => ({
+                      ...prev,
+                      end_time: addHoursFromNowOrValue(prev.end_time, preset.hours),
+                      status: prev.status === 'CLOSED' ? 'PUBLISHED' : prev.status
+                    }))
+                  }
+                  className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-dlu-light hover:text-dlu-primary text-xs font-bold text-slate-700 transition cursor-pointer"
+                >
+                  {preset.label}
+                </button>
+              ))}
+              {deadlineForm.end_time && (
+                <button
+                  type="button"
+                  onClick={() => setDeadlineForm((prev) => ({ ...prev, end_time: '' }))}
+                  className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-xs font-bold text-rose-700 transition cursor-pointer"
+                >
+                  Không giới hạn
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+              Trạng thái khảo sát
+            </label>
+            <select
+              value={deadlineForm.status}
+              onChange={(e) => setDeadlineForm({ ...deadlineForm, status: e.target.value })}
+              className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-dlu-primary"
+            >
+              <option value="PUBLISHED">PUBLISHED — Đang mở cho sinh viên làm bài</option>
+              <option value="DRAFT">DRAFT — Bản nháp</option>
+              <option value="CLOSED">CLOSED — Đã đóng</option>
+            </select>
+          </div>
+
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+            {deadlineModalSurvey && (
+              <Link
+                to={`/staff/surveys/${deadlineModalSurvey.id}/edit`}
+                className="text-xs font-bold text-dlu-primary hover:underline"
+              >
+                Mở trang chỉnh sửa đầy đủ →
+              </Link>
+            )}
+            <div className="flex items-center gap-2 ml-auto">
+              <button
+                type="button"
+                onClick={() => setDeadlineModalSurvey(null)}
+                className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={savingDeadline}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-dlu-primary hover:bg-dlu-hover text-white text-xs font-bold shadow transition disabled:opacity-50 cursor-pointer"
+              >
+                {savingDeadline ? (
+                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                ) : (
+                  <>
+                    <Save className="w-4 h-4 text-dlu-accent" />
+                    <span>Lưu thời hạn</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </form>
       </Modal>
     </DashboardLayout>
   );

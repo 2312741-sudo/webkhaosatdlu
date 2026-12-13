@@ -18,7 +18,8 @@ import {
   Sparkles,
   Layers,
   ArrowUp,
-  ArrowDown
+  ArrowDown,
+  Settings
 } from 'lucide-react';
 
 export default function QuestionBuilderPage() {
@@ -196,6 +197,14 @@ export default function QuestionBuilderPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            <Link
+              to={`/staff/surveys/${surveyId}/edit`}
+              className="flex items-center gap-2 px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold transition"
+            >
+              <Settings className="w-4 h-4 text-dlu-primary" />
+              <span>Thông tin & Hạn</span>
+            </Link>
+
             <button
               onClick={handleOpenCreateModal}
               className="flex items-center gap-2 px-5 py-3 rounded-2xl bg-dlu-primary text-white text-xs font-bold hover:bg-dlu-royal shadow-lg transition"
