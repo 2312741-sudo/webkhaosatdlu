@@ -328,10 +328,10 @@ export default function SurveyListPage() {
           {surveys.map((survey) => (
             <div
               key={survey.id}
-              className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm hover:shadow-md transition flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+              className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-sm hover:shadow-md transition flex flex-col gap-4"
             >
-              <div className="flex-1">
-                <div className="flex flex-wrap items-center gap-2 mb-2">
+              <div className="w-full">
+                <div className="flex flex-wrap items-center gap-2 mb-2.5">
                   <Badge status={survey.status} />
                   {survey.status === 'PUBLISHED' && isDeadlineExpired(survey.end_time) && (
                     <span className="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full">
@@ -348,29 +348,29 @@ export default function SurveyListPage() {
 
                 <Link
                   to={`/analytics/${survey.id}`}
-                  className="text-base font-bold text-slate-900 hover:text-dlu-primary transition block mb-1"
+                  className="text-base sm:text-lg font-bold text-slate-900 hover:text-dlu-primary transition block mb-1.5"
                 >
                   {survey.title}
                 </Link>
 
-                <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed mb-3">
+                <p className="text-xs sm:text-sm text-slate-500 line-clamp-2 leading-relaxed mb-3">
                   {survey.description || 'Không có mô tả chi tiết.'}
                 </p>
 
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-400 font-medium">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-500 font-medium">
                   <span>Người tạo: <strong className="text-slate-700">{survey.creator_name}</strong></span>
-                  <span>•</span>
+                  <span className="text-slate-300">•</span>
                   <span>Đơn vị: <strong className="text-slate-700">{survey.faculty_name || 'Toàn trường'}</strong></span>
                   {(survey.start_time || survey.end_time) && (
                     <>
-                      <span>•</span>
+                      <span className="text-slate-300">•</span>
                       <button
                         type="button"
                         onClick={() => openDeadlineModal(survey)}
                         title="Bấm để chỉnh sửa nhanh thời hạn khảo sát"
-                        className="inline-flex items-center gap-1 text-slate-600 hover:text-dlu-primary font-semibold underline decoration-dotted cursor-pointer"
+                        className="inline-flex items-center gap-1.5 text-slate-600 hover:text-dlu-primary font-semibold underline decoration-dotted cursor-pointer"
                       >
-                        <Clock className="w-3.5 h-3.5 text-dlu-primary" />
+                        <Clock className="w-3.5 h-3.5 text-dlu-primary flex-shrink-0" />
                         <span>
                           {survey.start_time ? formatSurveyDateTime(survey.start_time) : 'Mở ngay'}
                           {' → '}
@@ -383,110 +383,114 @@ export default function SurveyListPage() {
               </div>
 
               {/* Action Buttons */}
-              <div className="flex flex-wrap items-center gap-2 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-100">
-                {/* QR Code */}
-                <button
-                  onClick={() => setSelectedQRSurvey(survey)}
-                  title="Xem mã QR & Link làm bài"
-                  className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
-                >
-                  <QrCode className="w-4 h-4 text-dlu-primary" />
-                  <span className="hidden sm:inline">QR Code</span>
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3.5 border-t border-slate-100">
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* QR Code */}
+                  <button
+                    onClick={() => setSelectedQRSurvey(survey)}
+                    title="Xem mã QR & Link làm bài"
+                    className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <QrCode className="w-4 h-4 text-dlu-primary" />
+                    <span>QR Code</span>
+                  </button>
 
-                {/* Email Reminder Button for PUBLISHED surveys */}
-                {survey.status === 'PUBLISHED' && (
+                  {/* Email Reminder Button for PUBLISHED surveys */}
+                  {survey.status === 'PUBLISHED' && (
+                    <button
+                      type="button"
+                      onClick={() => openReminderModal(survey)}
+                      title="Quản lý & Gửi Email nhắc hạn cho sinh viên chưa làm"
+                      className="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Mail className="w-4 h-4 text-amber-700" />
+                      <span>Nhắc hạn Email</span>
+                    </button>
+                  )}
+
+                  {/* Edit Survey Deadline Quick Modal */}
                   <button
                     type="button"
-                    onClick={() => openReminderModal(survey)}
-                    title="Quản lý & Gửi Email nhắc hạn cho sinh viên chưa làm"
-                    className="p-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                    onClick={() => openDeadlineModal(survey)}
+                    title="Chỉnh sửa / gia hạn thời gian khảo sát"
+                    className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Mail className="w-4 h-4 text-amber-700" />
-                    <span>Nhắc hạn Email</span>
+                    <Clock className="w-4 h-4 text-dlu-primary" />
+                    <span>Sửa hạn</span>
                   </button>
-                )}
 
-                {/* Edit Survey Deadline Quick Modal */}
-                <button
-                  type="button"
-                  onClick={() => openDeadlineModal(survey)}
-                  title="Chỉnh sửa / gia hạn thời gian khảo sát"
-                  className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Clock className="w-4 h-4 text-dlu-primary" />
-                  <span className="hidden sm:inline">Sửa hạn</span>
-                </button>
+                  {/* Edit Survey Full Info */}
+                  <Link
+                    to={`/staff/surveys/${survey.id}/edit`}
+                    title="Chỉnh sửa thông tin, hạn chót & đối tượng khảo sát"
+                    className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+                  >
+                    <Settings className="w-4 h-4 text-slate-600" />
+                    <span>Chỉnh sửa</span>
+                  </Link>
 
-                {/* Edit Survey Full Info */}
-                <Link
-                  to={`/staff/surveys/${survey.id}/edit`}
-                  title="Chỉnh sửa thông tin, hạn chót & đối tượng khảo sát"
-                  className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
-                >
-                  <Settings className="w-4 h-4 text-slate-600" />
-                  <span className="hidden sm:inline">Chỉnh sửa</span>
-                </Link>
+                  {/* Edit Questions */}
+                  <Link
+                    to={`/staff/surveys/${survey.id}/questions`}
+                    title="Thiết kế câu hỏi"
+                    className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+                  >
+                    <Edit3 className="w-4 h-4 text-slate-600" />
+                    <span>Bộ câu hỏi</span>
+                  </Link>
 
-                {/* Edit Questions */}
-                <Link
-                  to={`/staff/surveys/${survey.id}/questions`}
-                  title="Thiết kế câu hỏi"
-                  className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
-                >
-                  <Edit3 className="w-4 h-4 text-slate-600" />
-                  <span className="hidden sm:inline">Bộ câu hỏi</span>
-                </Link>
+                  {/* Analytics */}
+                  <Link
+                    to={`/analytics/${survey.id}`}
+                    title="Xem thống kê & biểu đồ"
+                    className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border border-emerald-200"
+                  >
+                    <BarChart3 className="w-4 h-4 text-emerald-600" />
+                    <span>Báo cáo</span>
+                  </Link>
 
-                {/* Analytics */}
-                <Link
-                  to={`/analytics/${survey.id}`}
-                  title="Xem thống kê & biểu đồ"
-                  className="p-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border border-emerald-200"
-                >
-                  <BarChart3 className="w-4 h-4 text-emerald-600" />
-                  <span>Báo cáo</span>
-                </Link>
-
-                {/* Duplicate */}
-                <button
-                  onClick={() => handleDuplicate(survey.id)}
-                  title="Nhân bản khảo sát này"
-                  className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
-                >
-                  <Copy className="w-4 h-4 text-slate-500" />
-                  <span className="hidden sm:inline">Nhân bản</span>
-                </button>
-
-                {/* Publish / Close */}
-                {survey.status === 'DRAFT' && (
+                  {/* Duplicate */}
                   <button
-                    onClick={() => handleStatusChange(survey.id, 'PUBLISHED')}
-                    className="p-2 bg-dlu-primary hover:bg-dlu-hover text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
+                    onClick={() => handleDuplicate(survey.id)}
+                    title="Nhân bản khảo sát này"
+                    className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
                   >
-                    <CheckCircle className="w-4 h-4 text-dlu-accent" />
-                    <span>Mở khảo sát</span>
+                    <Copy className="w-4 h-4 text-slate-500" />
+                    <span>Nhân bản</span>
                   </button>
-                )}
+                </div>
 
-                {survey.status === 'PUBLISHED' && (
+                <div className="flex items-center gap-2">
+                  {/* Publish / Close */}
+                  {survey.status === 'DRAFT' && (
+                    <button
+                      onClick={() => handleStatusChange(survey.id, 'PUBLISHED')}
+                      className="px-3 py-2 bg-dlu-primary hover:bg-dlu-hover text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer"
+                    >
+                      <CheckCircle className="w-4 h-4 text-dlu-accent" />
+                      <span>Mở khảo sát</span>
+                    </button>
+                  )}
+
+                  {survey.status === 'PUBLISHED' && (
+                    <button
+                      onClick={() => handleStatusChange(survey.id, 'CLOSED')}
+                      className="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <XCircle className="w-4 h-4 text-amber-700" />
+                      <span>Đóng khảo sát</span>
+                    </button>
+                  )}
+
+                  {/* Delete */}
                   <button
-                    onClick={() => handleStatusChange(survey.id, 'CLOSED')}
-                    className="p-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+                    onClick={() => handleDelete(survey.id)}
+                    title="Xóa khảo sát"
+                    className="p-2 text-rose-600 hover:bg-rose-50 rounded-xl transition cursor-pointer"
                   >
-                    <XCircle className="w-4 h-4 text-amber-700" />
-                    <span>Đóng khảo sát</span>
+                    <Trash2 className="w-4 h-4" />
                   </button>
-                )}
-
-                {/* Delete */}
-                <button
-                  onClick={() => handleDelete(survey.id)}
-                  title="Xóa khảo sát"
-                  className="p-2 text-rose-600 hover:bg-rose-50 rounded-xl transition"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                </div>
               </div>
             </div>
           ))}
