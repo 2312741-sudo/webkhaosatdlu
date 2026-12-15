@@ -308,7 +308,7 @@ class EmailReminderService {
 
     for (const student of activeStudents) {
       const profile = responseService.getStudentProfile(student.id);
-      if (!responseService.isStudentEligible(survey.id, profile)) {
+      if (!responseService.canTakeSurveys(profile) || !responseService.isStudentEligible(survey.id, profile)) {
         continue;
       }
       eligibleStudents.push(student);

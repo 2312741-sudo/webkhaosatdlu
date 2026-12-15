@@ -68,22 +68,41 @@ async function runTests() {
   // Google SSO với token đã được Google xác minh (giả lập kết quả xác minh)
   const originalVerify = authService.verifyGoogleToken;
   let verifiedEmail = '2311888@dlu.edu.vn';
-  authService.verifyGoogleToken = async () => ({ email: verifiedEmail, name: 'Nguyễn Thị Hoa' });
+  authService.verifyGoogleToken = async () => ({ email: verifiedEmail, name: 'Tên Google Khác' });
 
+  // 8.1 Email @dlu.edu.vn không có trong danh sách bị từ chối với NOT_IN_ROSTER
+  const notInRosterErr = await expectError(() => authService.loginWithDluGoogle({ idToken: 'verified-token' }), 403);
+  assert.strictEqual(notInRosterErr.code, 'NOT_IN_ROSTER', 'Mã lỗi phải là NOT_IN_ROSTER');
+  assert(notInRosterErr.contactEmail, 'Phải trả về contactEmail quản trị viên');
+  console.log('  - Từ chối email @dlu.edu.vn ngoài danh sách (NOT_IN_ROSTER)');
+
+  // Sinh viên đã có trong danh sách đăng nhập thành công và không bị ghi đè họ tên từ Google
+  verifiedEmail = '2311238@dlu.edu.vn';
   const googleDluAuth = await authService.loginWithDluGoogle({ idToken: 'verified-token' });
   assert(googleDluAuth.token);
-  assert.strictEqual(googleDluAuth.user.studentCode, '2311888');
+  assert.strictEqual(googleDluAuth.user.studentCode, '2311238');
   assert.strictEqual(googleDluAuth.user.academicYear, 'K47');
   assert.strictEqual(googleDluAuth.user.role, 'STUDENT');
-  console.log('  - Đăng nhập Google Workspace DLU (@dlu.edu.vn) với token hợp lệ thành công');
+  assert.strictEqual(googleDluAuth.user.fullName, 'Đặng Quốc Hùng', 'Không ghi đè họ tên trong danh sách bằng tên Google');
+  console.log('  - Đăng nhập Google Workspace DLU (@dlu.edu.vn) cho sinh viên trong danh sách thành công');
 
   verifiedEmail = 'test@gmail.com';
   await expectError(() => authService.loginWithDluGoogle({ idToken: 'verified-token' }), 400);
   console.log('  - Chặn email ngoài trường (@gmail.com) chính xác');
 
   verifiedEmail = 'nguoila@dlu.edu.vn';
-  await expectError(() => authService.loginWithDluGoogle({ idToken: 'verified-token' }), 403);
-  console.log('  - Không tự cấp quyền Cán bộ cho email không phải sinh viên');
+  const strangerErr = await expectError(() => authService.loginWithDluGoogle({ idToken: 'verified-token' }), 403);
+  assert.strictEqual(strangerErr.code, 'NOT_IN_ROSTER');
+  console.log('  - Không tự cấp quyền cho email không có trong danh sách');
+
+  // 8.2 Sinh viên trạng thái DROPPED bị từ chối đăng nhập
+  db.run("INSERT INTO users (student_code, email, password_hash, full_name, role, faculty_id, class_name, academic_year, is_active, enrollment_status) VALUES ('2211299', '2211299@dlu.edu.vn', 'x', 'Sinh viên Thôi học', 'STUDENT', 1, 'CTK46', 'K46', 1, 'DROPPED')");
+  verifiedEmail = '2211299@dlu.edu.vn';
+  const droppedErr = await expectError(() => authService.loginWithDluGoogle({ idToken: 'verified-token' }), 403);
+  assert.strictEqual(droppedErr.code, 'STUDENT_DROPPED', 'Sinh viên thôi học phải nhận STUDENT_DROPPED');
+  assert(droppedErr.contactEmail, 'Phải trả về contactEmail khi bị chặn DROPPED');
+  db.run("DELETE FROM users WHERE email = '2211299@dlu.edu.vn'");
+  console.log('  - Từ chối sinh viên trạng thái Thôi học (STUDENT_DROPPED)');
 
   // Bootstrap Admin email (2312741@dlu.edu.vn) đăng nhập qua Google OAuth thật -> tự động nhận quyền ADMIN
   verifiedEmail = '2312741@dlu.edu.vn';
@@ -99,14 +118,22 @@ async function runTests() {
   authService.verifyGoogleToken = originalVerify;
   console.log('  - Tự động cấp quyền ADMIN cho email bootstrap (2312741@dlu.edu.vn) qua Google SSO');
 
-  // Chế độ demo cục bộ: chỉ vào được tài khoản sinh viên (bootstrap admin cũng bị chặn)
+  // Chế độ demo cục bộ: chỉ vào được tài khoản sinh viên có trong danh sách
   process.env.ALLOW_DEV_GOOGLE_LOGIN = 'true';
   await expectError(() => authService.loginWithDluGoogle({ email: 'admin@dlu.edu.vn' }), 403);
   await expectError(() => authService.loginWithDluGoogle({ email: '2312741@dlu.edu.vn' }), 403);
+  const devNotInRoster = await expectError(() => authService.loginWithDluGoogle({ email: '2312999@dlu.edu.vn' }), 403);
+  assert.strictEqual(devNotInRoster.code, 'NOT_IN_ROSTER');
   const devStudent = await authService.loginWithDluGoogle({ email: '2211236@dlu.edu.vn' });
   assert.strictEqual(devStudent.user.role, 'STUDENT');
   delete process.env.ALLOW_DEV_GOOGLE_LOGIN;
-  console.log('  - Chế độ demo Google chỉ áp dụng cho tài khoản sinh viên');
+  console.log('  - Chế độ demo Google tuân thủ quy tắc danh sách và chỉ cho sinh viên');
+
+  // 8.5 Sinh viên không được tự sửa hồ sơ cá nhân; cán bộ sửa được họ tên
+  await expectError(() => authService.updateProfile(studentAuth.user.id, { fullName: 'Tên Mới' }), 403);
+  const staffUpdate = await authService.updateProfile(staffAuth.user.id, { fullName: 'ThS. Nguyễn Văn Hải' });
+  assert.strictEqual(staffUpdate.success, true);
+  console.log('  - Chặn sinh viên tự sửa hồ sơ (403) và giữ quyền sửa họ tên cho cán bộ');
 
   // Admin chuyển đổi vai trò xem thử (Role Switcher) & phân quyền bảo mật
   const switchedToStudent = await authService.switchRole(bootstrapAdminAuth.user.id, 'STUDENT');
@@ -296,6 +323,32 @@ async function runTests() {
     answers: [{ question_id: classQ.id, rating_value: 5 }]
   }, student8Auth.user), 403);
   console.log('  - Chặn sinh viên xem / nộp khảo sát không dành cho lớp của mình');
+
+  // 8.2 Sinh viên bảo lưu (DEFERRED) không thấy phiếu và không mở/nộp được
+  const deferredAuth = await authService.login('2211290', '123456');
+  const deferredSurveysRes = await responseService.getStudentSurveysWithNotice(deferredAuth.user);
+  assert.strictEqual(deferredSurveysRes.surveys.length, 0, 'Sinh viên bảo lưu phải nhận danh sách phiếu rỗng');
+  assert(deferredSurveysRes.notice && deferredSurveysRes.notice.includes('bảo lưu'), 'Phải trả về notice bảo lưu');
+  await expectError(() => responseService.getSurveyForAnswering('1', deferredAuth.user), 403);
+  await expectError(() => responseService.submitSurveyResponse(1, { answers: [] }, deferredAuth.user), 403);
+  console.log('  - Sinh viên bảo lưu nhận danh sách rỗng + notice và bị 403 khi mở/nộp phiếu');
+
+  // 8.3 Sinh viên học lại (MSSV K46 nhưng lớp CTK47, khóa K47) thấy phiếu dành cho CTK47
+  const ctk47Survey = await surveyService.createSurvey({
+    title: 'Khảo sát riêng lớp CTK47',
+    targets: [{ target_type: 'CLASS', target_value: 'CTK47' }]
+  }, staffAuth.user);
+  await questionService.createQuestion(ctk47Survey.id, {
+    question_text: 'Đánh giá môn học?', question_type: 'LIKERT_5', is_required: 1
+  }, staffAuth.user);
+  await surveyService.updateSurveyStatus(ctk47Survey.id, 'PUBLISHED', staffAuth.user);
+  const repeatStudentAuth = await authService.login('2211291', '123456');
+  const repeatStudentSurveys = await responseService.getStudentSurveys(repeatStudentAuth.user);
+  assert(repeatStudentSurveys.some(s => s.id === ctk47Survey.id), 'Sinh viên học lại ở lớp CTK47 phải thấy khảo sát của lớp CTK47');
+  const k46StudentSurveys = await responseService.getStudentSurveys(student7Auth.user);
+  assert(!k46StudentSurveys.some(s => s.id === ctk47Survey.id), 'Sinh viên lớp CTK46 không thấy khảo sát lớp CTK47');
+  await surveyService.updateSurveyStatus(ctk47Survey.id, 'CLOSED', staffAuth.user);
+  console.log('  - Sinh viên học lại (MSSV K46, lớp CTK47) khớp đúng khảo sát theo danh sách CSDL');
 
   // Khảo sát ẩn danh không lưu IP
   const anonSurvey = await surveyService.createSurvey({

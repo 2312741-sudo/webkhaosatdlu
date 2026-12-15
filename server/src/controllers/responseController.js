@@ -3,8 +3,12 @@ const responseService = require('../services/responseService');
 class ResponseController {
   async getStudentSurveys(req, res, next) {
     try {
-      const surveys = await responseService.getStudentSurveys(req.user);
-      res.status(200).json({ success: true, data: surveys });
+      const { surveys, notice } = await responseService.getStudentSurveysWithNotice(req.user);
+      res.status(200).json({
+        success: true,
+        data: surveys,
+        ...(notice ? { notice } : {})
+      });
     } catch (error) {
       next(error);
     }

@@ -6,11 +6,11 @@ const MAX_TEXT_ANSWER_LENGTH = 5000;
 
 class ResponseService {
   /**
-   * Lấy thông tin Khoa / Lớp / Khóa mới nhất của sinh viên từ CSDL (không tin dữ liệu cũ trong JWT)
+   * Lấy thông tin Khoa / Lớp / Khóa / Trạng thái học tập mới nhất của sinh viên từ CSDL
    */
   getStudentProfile(userId) {
     const student = db.get(`
-      SELECT u.faculty_id, u.class_name, u.academic_year, f.code as faculty_code
+      SELECT u.faculty_id, u.class_name, u.academic_year, u.enrollment_status, u.role, f.code as faculty_code
       FROM users u
       LEFT JOIN faculties f ON u.faculty_id = f.id
       WHERE u.id = ?
@@ -18,20 +18,40 @@ class ResponseService {
 
     const norm = (v) => (v === null || v === undefined ? '' : String(v)).trim().toUpperCase();
     return {
+      role: norm(student.role) || 'STUDENT',
       facultyId: student.faculty_id ? String(student.faculty_id) : '',
       facultyCode: norm(student.faculty_code),
       className: norm(student.class_name),
-      academicYear: norm(student.academic_year)
+      academicYear: norm(student.academic_year),
+      enrollmentStatus: norm(student.enrollment_status) || 'STUDYING'
     };
   }
 
   /**
+   * Kiểm tra trạng thái học tập có được phép tham gia khảo sát không
+   */
+  canTakeSurveys(profile) {
+    return (profile?.enrollmentStatus || 'STUDYING') === 'STUDYING';
+  }
+
+  getEnrollmentNotice(profile) {
+    const status = (profile?.enrollmentStatus || 'STUDYING').toUpperCase();
+    if (status === 'DEFERRED') {
+      return 'Bạn đang trong thời gian bảo lưu nên chưa có khảo sát cần làm.';
+    }
+    if (status === 'DROPPED') {
+      return 'Tài khoản sinh viên này đang ở trạng thái Thôi học nên không thể tham gia khảo sát.';
+    }
+    return null;
+  }
+
+  /**
    * Kiểm tra sinh viên có thuộc đối tượng áp dụng của khảo sát không.
-   * - Không có target hoặc có target ALL: áp dụng cho mọi sinh viên.
-   * - Ngược lại, sinh viên phải khớp ít nhất một target (Khoa / Lớp / Khóa).
-   *   Sinh viên chưa có thông tin Lớp / Khóa thì KHÔNG khớp các target Lớp / Khóa.
+   * Sinh viên phải đang ở trạng thái STUDYING (trừ khi đã lọc trước bằng canTakeSurveys).
    */
   isStudentEligible(surveyId, profile) {
+    if (!this.canTakeSurveys(profile)) return false;
+
     const targets = db.query('SELECT target_type, target_value FROM survey_targets WHERE survey_id = ?', [surveyId]);
     if (targets.length === 0) return true;
 
@@ -49,13 +69,19 @@ class ResponseService {
   }
 
   /**
-   * Lấy danh sách khảo sát áp dụng cho sinh viên đang đăng nhập
+   * Lấy danh sách khảo sát áp dụng cho sinh viên đang đăng nhập kèm notice trạng thái học tập
    */
-  async getStudentSurveys(studentUser) {
+  async getStudentSurveysWithNotice(studentUser) {
     const studentId = studentUser.id;
     const profile = this.getStudentProfile(studentId);
 
-    // Lấy tất cả khảo sát đang mở (PUBLISHED) hoặc đã kết thúc (CLOSED)
+    if (!this.canTakeSurveys(profile)) {
+      return {
+        surveys: [],
+        notice: this.getEnrollmentNotice(profile)
+      };
+    }
+
     const surveys = db.query(`
       SELECT s.*, 
              u.full_name as creator_name,
@@ -72,7 +98,6 @@ class ResponseService {
       ORDER BY s.created_at DESC
     `, [studentId, studentId, studentId]);
 
-    // Lọc theo đối tượng áp dụng (Target Filters)
     const eligibleSurveys = [];
     for (const survey of surveys) {
       if (this.isStudentEligible(survey.id, profile)) {
@@ -93,7 +118,18 @@ class ResponseService {
       }
     }
 
-    return eligibleSurveys;
+    return {
+      surveys: eligibleSurveys,
+      notice: null
+    };
+  }
+
+  /**
+   * Lấy danh sách khảo sát áp dụng cho sinh viên đang đăng nhập
+   */
+  async getStudentSurveys(studentUser) {
+    const result = await this.getStudentSurveysWithNotice(studentUser);
+    return result.surveys;
   }
 
   /**
@@ -116,14 +152,20 @@ class ResponseService {
     }
 
     if (survey.status === 'DRAFT') {
-      // Cho phép cán bộ / admin xem trước (preview)
+      // Cho phép cán bộ / admin xem trước
       if (!studentUser || (studentUser.role !== 'STAFF' && studentUser.role !== 'ADMIN')) {
         throw { statusCode: 403, message: 'Khảo sát này chưa được phát hành.' };
       }
     }
 
-    if (studentUser && studentUser.role === 'STUDENT' && !this.isStudentEligible(survey.id, this.getStudentProfile(studentUser.id))) {
-      throw { statusCode: 403, message: 'Khảo sát này không dành cho Khoa / Lớp / Khóa của bạn.' };
+    if (studentUser && studentUser.role === 'STUDENT') {
+      const profile = this.getStudentProfile(studentUser.id);
+      if (!this.canTakeSurveys(profile)) {
+        throw { statusCode: 403, message: this.getEnrollmentNotice(profile) };
+      }
+      if (!this.isStudentEligible(survey.id, profile)) {
+        throw { statusCode: 403, message: 'Khảo sát này không dành cho Khoa / Lớp / Khóa của bạn.' };
+      }
     }
 
     // Kiểm tra xem sinh viên đã nộp bài khảo sát này chưa (Chặn nộp trùng)
@@ -271,8 +313,11 @@ class ResponseService {
       throw { statusCode: 403, message: 'Chỉ tài khoản sinh viên mới được nộp phiếu khảo sát. Cán bộ chỉ có thể xem trước.' };
     }
     const studentId = studentUser.id;
-
-    if (!this.isStudentEligible(surveyId, this.getStudentProfile(studentId))) {
+    const profile = this.getStudentProfile(studentId);
+    if (!this.canTakeSurveys(profile)) {
+      throw { statusCode: 403, message: this.getEnrollmentNotice(profile) };
+    }
+    if (!this.isStudentEligible(surveyId, profile)) {
       throw { statusCode: 403, message: 'Khảo sát này không dành cho Khoa / Lớp / Khóa của bạn.' };
     }
 
