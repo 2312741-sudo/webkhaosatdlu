@@ -9,6 +9,9 @@ router.get('/my', authenticateToken, reminderController.getMyReminders);
 // Cán bộ / Admin xem trạng thái nhắc nhở & danh sách sinh viên chưa làm bài của một khảo sát
 router.get('/survey/:surveyId', authenticateToken, authorizeRoles('STAFF', 'ADMIN'), reminderController.getSurveyReminderStatus);
 
+// Xem trước HTML email nhắc hạn mẫu
+router.get('/survey/:surveyId/preview', authenticateToken, authorizeRoles('STAFF', 'ADMIN'), reminderController.previewSurveyReminderEmail);
+
 // Cán bộ / Admin kích hoạt gửi email nhắc nhở cho sinh viên chưa làm bài của một khảo sát
 router.post('/survey/:surveyId/send', authenticateToken, authorizeRoles('STAFF', 'ADMIN'), reminderController.sendSurveyReminders);
 

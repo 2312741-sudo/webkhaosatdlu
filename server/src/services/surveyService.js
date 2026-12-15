@@ -115,24 +115,82 @@ class SurveyService {
   }
 
   /**
+   * Kiểm tra và chuẩn hóa cấu hình nhắc hạn tự động theo mốc
+   */
+  validateReminderConfig(reminderEnabledInput, reminderOffsetsInput, fallbackEnabled = 1, fallbackOffsets = '72,24,3') {
+    const reminderEnabled = reminderEnabledInput === undefined
+      ? (fallbackEnabled ? 1 : 0)
+      : (reminderEnabledInput ? 1 : 0);
+
+    if (reminderOffsetsInput === undefined || reminderOffsetsInput === null) {
+      return {
+        reminderEnabled,
+        reminderOffsets: fallbackOffsets || '72,24,3'
+      };
+    }
+
+    const rawList = Array.isArray(reminderOffsetsInput)
+      ? reminderOffsetsInput
+      : String(reminderOffsetsInput).split(',').map((s) => s.trim()).filter(Boolean);
+
+    if (rawList.length === 0) {
+      if (reminderEnabled === 1) {
+        throw { statusCode: 400, message: 'Vui lòng chọn ít nhất 1 mốc nhắc hạn (giờ).' };
+      }
+      return { reminderEnabled: 0, reminderOffsets: fallbackOffsets || '72,24,3' };
+    }
+
+    if (rawList.length > 5) {
+      throw { statusCode: 400, message: 'Chỉ được cấu hình tối đa 5 mốc nhắc hạn.' };
+    }
+
+    const parsed = [];
+    const seen = new Set();
+    for (const item of rawList) {
+      const num = Number(item);
+      if (!Number.isInteger(num) || num < 1 || num > 720) {
+        throw { statusCode: 400, message: 'Mỗi mốc nhắc hạn phải là số nguyên từ 1 đến 720 giờ.' };
+      }
+      if (seen.has(num)) {
+        throw { statusCode: 400, message: `Mốc nhắc hạn ${num} giờ bị trùng lặp.` };
+      }
+      seen.add(num);
+      parsed.push(num);
+    }
+
+    parsed.sort((a, b) => b - a);
+    return {
+      reminderEnabled,
+      reminderOffsets: parsed.join(',')
+    };
+  }
+
+  /**
    * Tạo mới phiếu khảo sát
    */
   async createSurvey(data, user) {
-    const { title, description, faculty_id, status, start_time, end_time, is_anonymous, targets = [] } = data;
+    const {
+      title, description, faculty_id, status, start_time, end_time,
+      is_anonymous, reminder_enabled, reminder_offsets, targets = []
+    } = data;
 
     if (!title || !title.trim()) {
       throw { statusCode: 400, message: 'Tiêu đề khảo sát không được để trống.' };
     }
 
     const { startTime, endTime } = this.normalizeAndValidateSchedule(start_time, end_time);
+    const { reminderEnabled, reminderOffsets } = this.validateReminderConfig(reminder_enabled, reminder_offsets);
     const accessToken = 'dlu-' + crypto.randomBytes(6).toString('hex');
     const facultyId = faculty_id || user.facultyId || null;
     const initialStatus = status && ['DRAFT', 'PUBLISHED', 'CLOSED'].includes(status) ? status : 'DRAFT';
 
     const result = db.transaction((tx) => {
       const res = tx.run(`
-        INSERT INTO surveys (title, description, created_by, faculty_id, status, start_time, end_time, is_anonymous, access_token)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO surveys (
+          title, description, created_by, faculty_id, status, start_time, end_time,
+          is_anonymous, reminder_enabled, reminder_offsets, access_token
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `, [
         title.trim(),
         description ? description.trim() : '',
@@ -142,6 +200,8 @@ class SurveyService {
         startTime,
         endTime,
         is_anonymous ? 1 : 0,
+        reminderEnabled,
+        reminderOffsets,
         accessToken
       ]);
 
@@ -178,18 +238,28 @@ class SurveyService {
       throw { statusCode: 403, message: 'Bạn không có quyền chỉnh sửa khảo sát này.' };
     }
 
-    const { title, description, faculty_id, status, start_time, end_time, is_anonymous, targets } = data;
+    const {
+      title, description, faculty_id, status, start_time, end_time,
+      is_anonymous, reminder_enabled, reminder_offsets, targets
+    } = data;
     const { startTime, endTime } = this.normalizeAndValidateSchedule(
       start_time,
       end_time,
       survey.start_time,
       survey.end_time
     );
+    const { reminderEnabled, reminderOffsets } = this.validateReminderConfig(
+      reminder_enabled,
+      reminder_offsets,
+      survey.reminder_enabled ?? 1,
+      survey.reminder_offsets || '72,24,3'
+    );
 
     db.transaction((tx) => {
       tx.run(`
         UPDATE surveys
-        SET title = ?, description = ?, faculty_id = ?, status = ?, start_time = ?, end_time = ?, is_anonymous = ?, updated_at = CURRENT_TIMESTAMP
+        SET title = ?, description = ?, faculty_id = ?, status = ?, start_time = ?, end_time = ?,
+            is_anonymous = ?, reminder_enabled = ?, reminder_offsets = ?, updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
       `, [
         title !== undefined ? title.trim() : survey.title,
@@ -199,6 +269,8 @@ class SurveyService {
         startTime,
         endTime,
         is_anonymous !== undefined ? (is_anonymous ? 1 : 0) : survey.is_anonymous,
+        reminderEnabled,
+        reminderOffsets,
         surveyId
       ]);
 
@@ -281,8 +353,11 @@ class SurveyService {
     const newSurveyId = db.transaction((tx) => {
       // 1. Tạo bản sao survey
       const res = tx.run(`
-        INSERT INTO surveys (title, description, created_by, faculty_id, status, start_time, end_time, is_anonymous, access_token)
-        VALUES (?, ?, ?, ?, 'DRAFT', ?, ?, ?, ?)
+        INSERT INTO surveys (
+          title, description, created_by, faculty_id, status, start_time, end_time,
+          is_anonymous, reminder_enabled, reminder_offsets, access_token
+        )
+        VALUES (?, ?, ?, ?, 'DRAFT', ?, ?, ?, ?, ?, ?)
       `, [
         `[Bản sao] ${original.title}`,
         original.description,
@@ -291,6 +366,8 @@ class SurveyService {
         original.start_time,
         original.end_time,
         original.is_anonymous,
+        original.reminder_enabled ?? 1,
+        original.reminder_offsets || '72,24,3',
         newAccessToken
       ]);
 

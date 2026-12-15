@@ -75,14 +75,14 @@ export default function StudentSurveysPage() {
         const diffDays = Math.floor(diffHours / 24);
         const isExpiringSoon = diffHours < 72;
 
-        // Kiểm tra xem có log email từ reminderData không
+        // Kiểm tra xem thật sự có bản ghi đã gửi (SENT) từ reminderData không
         const logs = Array.isArray(reminderData?.reminders)
           ? reminderData.reminders
           : Array.isArray(reminderData)
           ? reminderData
           : [];
-        const matchedLog = logs.find(
-          (r) => Number(r.survey_id || r.id) === Number(s.id)
+        const matchedSentLog = logs.find(
+          (r) => Number(r.survey_id || r.id) === Number(s.id) && r.status === 'SENT'
         );
 
         let remainingLabel = '';
@@ -101,8 +101,7 @@ export default function StudentSurveysPage() {
           diffHours,
           isExpiringSoon,
           remainingLabel,
-          reminderSentCount: matchedLog?.reminder_count || s.reminder_count || 1,
-          lastRemindedAt: matchedLog?.sent_at || matchedLog?.last_reminded_at || null
+          sentReminderAt: matchedSentLog?.sent_at || null
         };
       })
       .sort((a, b) => a.diffHours - b.diffHours);
@@ -140,7 +139,7 @@ export default function StudentSurveysPage() {
                 </div>
                 <div>
                   <h2 className="text-sm sm:text-base font-extrabold text-amber-950 flex flex-wrap items-center gap-2">
-                    <span>🔔 Nhắc hạn Khảo sát & Thông báo Email (@dlu.edu.vn)</span>
+                    <span>Nhắc hạn Khảo sát & Thông báo Email (@dlu.edu.vn)</span>
                     <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-rose-600 text-white">
                       {deadlineAlerts.length} khảo sát chưa hoàn thành
                     </span>
@@ -175,10 +174,22 @@ export default function StudentSurveysPage() {
                         <span>{item.remainingLabel}</span>
                       </span>
 
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                        <Mail className="w-3 h-3 text-emerald-600" />
-                        <span>Đã gửi thông báo qua {user?.email || '@dlu.edu.vn'}</span>
-                      </span>
+                      {item.sentReminderAt && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                          <Mail className="w-3 h-3 text-emerald-600" />
+                          <span>
+                            Đã gửi email nhắc lúc{' '}
+                            {parseSurveyDate(item.sentReminderAt)?.toLocaleString('vi-VN', {
+                              timeZone: 'Asia/Ho_Chi_Minh',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              day: '2-digit',
+                              month: '2-digit',
+                              hour12: false
+                            })}
+                          </span>
+                        </span>
+                      )}
                     </div>
 
                     <h3 className="text-sm font-bold text-slate-900">

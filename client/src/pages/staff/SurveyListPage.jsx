@@ -55,6 +55,7 @@ export default function SurveyListPage() {
   const [sendingSurveyReminders, setSendingSurveyReminders] = useState(false);
   const [testReminderEmail, setTestReminderEmail] = useState('');
   const [sendingTestReminder, setSendingTestReminder] = useState(false);
+  const [onlyShowFailedStudents, setOnlyShowFailedStudents] = useState(false);
 
   // Quick deadline edit modal states
   const [deadlineModalSurvey, setDeadlineModalSurvey] = useState(null);
@@ -201,6 +202,7 @@ export default function SurveyListPage() {
   const openReminderModal = async (survey) => {
     setSelectedReminderSurvey(survey);
     setReminderDetails(null);
+    setOnlyShowFailedStudents(false);
     setTestReminderEmail(user?.email || '2312741@dlu.edu.vn');
     setLoadingReminderDetails(true);
     try {
@@ -218,6 +220,14 @@ export default function SurveyListPage() {
   // Send immediate reminder emails for pending students in selected survey
   const handleSendSurveyReminders = async () => {
     if (!selectedReminderSurvey) return;
+    const recentCount = reminderDetails?.recently_reminded_24h_count || 0;
+    if (recentCount > 0) {
+      const confirmed = window.confirm(
+        `Có ${recentCount} sinh viên đã nhận email nhắc trong 24 giờ qua. Vẫn gửi?`
+      );
+      if (!confirmed) return;
+    }
+
     setSendingSurveyReminders(true);
     try {
       const res = await api.post(`/reminders/survey/${selectedReminderSurvey.id}/send`, {
@@ -230,12 +240,11 @@ export default function SurveyListPage() {
           0;
         success(
           res.data.message ||
-            `Đã gửi thành công ${sentCount} email nhắc nhở đến sinh viên chưa hoàn thành!`
+            `Đã gửi ${sentCount} email nhắc nhở đến sinh viên chưa hoàn thành.`
         );
       } else {
         toastError(res.data?.message || 'Gửi email nhắc nhở gặp lỗi.');
       }
-      // Reload modal data
       const refreshRes = await api.get(`/reminders/survey/${selectedReminderSurvey.id}`);
       if (refreshRes.data?.success) {
         setReminderDetails(refreshRes.data.data);
@@ -293,7 +302,7 @@ export default function SurveyListPage() {
             ) : (
               <Bell className="w-4 h-4" />
             )}
-            <span>🔔 Quét & Nhắc hạn Tự động</span>
+            <span>Quét & Nhắc hạn Tự động</span>
           </button>
 
           <Link
@@ -556,8 +565,48 @@ export default function SurveyListPage() {
               Đang kiểm tra danh sách sinh viên chưa hoàn thành khảo sát...
             </p>
           </div>
-        ) : reminderDetails ? (
-          <div className="space-y-6">
+        ) : reminderDetails ? (() => {
+          const schedule = reminderDetails.schedule || [];
+          const upcomingMilestone = schedule.find((m) => m.status === 'UPCOMING');
+          const offsetText = schedule.map((m) => m.label).join(', ');
+          const formatShortDt = (iso) => {
+            if (!iso) return '';
+            const d = new Date(iso);
+            if (Number.isNaN(d.getTime())) return '';
+            return d.toLocaleString('vi-VN', {
+              timeZone: 'Asia/Ho_Chi_Minh',
+              hour: '2-digit',
+              minute: '2-digit',
+              day: '2-digit',
+              month: '2-digit',
+              hour12: false
+            });
+          };
+          const formatOffsetBadge = (hours) => {
+            if (!hours) return '';
+            return hours >= 24 && hours % 24 === 0 ? `${hours / 24} ngày` : `${hours} giờ`;
+          };
+          const allPending = reminderDetails.pending_students || [];
+          const visiblePending = onlyShowFailedStudents
+            ? allPending.filter((st) => st.last_status === 'FAILED')
+            : allPending;
+
+          return (
+          <div className="space-y-5">
+            {/* Trạng thái nhắc tự động theo mốc */}
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed">
+              {reminderDetails.survey?.reminder_enabled !== 0 ? (
+                <span>
+                  Nhắc tự động: <strong>đang bật</strong> — mốc {offsetText || '3 ngày, 1 ngày, 3 giờ'} trước hạn.
+                  {upcomingMilestone?.scheduled_at
+                    ? ` Lần nhắc tiếp theo: ${formatShortDt(upcomingMilestone.scheduled_at)} (mốc ${upcomingMilestone.label}).`
+                    : ' Chưa có mốc sắp chạy.'}
+                </span>
+              ) : (
+                <span>Nhắc tự động: <strong>đang tắt</strong>.</span>
+              )}
+            </div>
+
             {/* KPI Summary */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-center gap-3">
@@ -565,7 +614,7 @@ export default function SurveyListPage() {
                   <Users className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="text-[11px] font-bold text-slate-500 uppercase">Tổng SV thuộc đối tượng</div>
+                  <div className="text-[11px] font-bold text-slate-500 uppercase">Thuộc đối tượng</div>
                   <div className="text-xl font-black text-slate-900">
                     {reminderDetails.total_eligible ?? 0}
                   </div>
@@ -577,7 +626,7 @@ export default function SurveyListPage() {
                   <CheckCircle2 className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="text-[11px] font-bold text-emerald-700 uppercase">Đã hoàn thành</div>
+                  <div className="text-[11px] font-bold text-emerald-700 uppercase">Đã nộp</div>
                   <div className="text-xl font-black text-emerald-800">
                     {reminderDetails.submitted_count ?? 0}
                   </div>
@@ -589,9 +638,9 @@ export default function SurveyListPage() {
                   <Clock className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="text-[11px] font-bold text-amber-800 uppercase">Chưa hoàn thành</div>
+                  <div className="text-[11px] font-bold text-amber-800 uppercase">Chưa nộp</div>
                   <div className="text-xl font-black text-amber-900">
-                    {reminderDetails.pending_count ?? (reminderDetails.pending_students?.length || 0)}
+                    {reminderDetails.pending_count ?? allPending.length}
                   </div>
                 </div>
               </div>
@@ -604,7 +653,7 @@ export default function SurveyListPage() {
                   <div className="font-bold text-dlu-primary flex flex-wrap items-center gap-2">
                     <span className="flex items-center gap-1.5">
                       <Mail className="w-4 h-4" />
-                      <span>Hệ thống Gửi Email Nhắc hạn Tự động & Thủ công</span>
+                      <span>Gửi email nhắc hạn</span>
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
@@ -617,14 +666,14 @@ export default function SurveyListPage() {
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-600 mt-1">
-                    Gửi thông báo nhắc hạn trực tiếp tới địa chỉ email <strong className="font-mono">@dlu.edu.vn</strong> của các sinh viên chưa nộp phiếu.
+                    Gửi thông báo nhắc hạn trực tiếp tới địa chỉ email @dlu.edu.vn của các sinh viên đang học chưa nộp phiếu.
                   </p>
                 </div>
 
                 <button
                   type="button"
                   onClick={handleSendSurveyReminders}
-                  disabled={sendingSurveyReminders || (reminderDetails.pending_students?.length === 0)}
+                  disabled={sendingSurveyReminders || (allPending.length === 0)}
                   className="px-4 py-2.5 rounded-xl bg-dlu-primary hover:bg-dlu-hover text-white text-xs font-bold shadow flex items-center justify-center gap-2 flex-shrink-0 transition cursor-pointer disabled:opacity-50"
                 >
                   {sendingSurveyReminders ? (
@@ -632,7 +681,7 @@ export default function SurveyListPage() {
                   ) : (
                     <Send className="w-4 h-4 text-dlu-accent" />
                   )}
-                  <span>Gửi Email nhắc nhở ngay cho SV chưa làm</span>
+                  <span>Gửi nhắc ngay</span>
                 </button>
               </div>
 
@@ -643,13 +692,13 @@ export default function SurveyListPage() {
                   value={testReminderEmail}
                   onChange={(e) => setTestReminderEmail(e.target.value)}
                   placeholder="Nhập email muốn nhận thử (mặc định: 2312741@dlu.edu.vn)"
-                  className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-dlu-primary"
+                  className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-dlu-primary"
                 />
                 {testReminderEmail.trim().toLowerCase() !== '2312741@dlu.edu.vn' && (
                   <button
                     type="button"
                     onClick={() => setTestReminderEmail('2312741@dlu.edu.vn')}
-                    className="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold font-mono flex-shrink-0 transition cursor-pointer"
+                    className="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold flex-shrink-0 transition cursor-pointer"
                   >
                     2312741@dlu.edu.vn
                   </button>
@@ -671,51 +720,87 @@ export default function SurveyListPage() {
 
             {/* Pending Students Table */}
             <div>
-              <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
-                <Users className="w-4 h-4 text-dlu-primary" />
-                <span>Danh sách Sinh viên chưa làm khảo sát ({reminderDetails.pending_students?.length || 0})</span>
-              </h4>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                  <Users className="w-4 h-4 text-dlu-primary" />
+                  <span>Sinh viên chưa nộp ({visiblePending.length})</span>
+                </h4>
+                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={onlyShowFailedStudents}
+                    onChange={(e) => setOnlyShowFailedStudents(e.target.checked)}
+                    className="w-3.5 h-3.5 text-dlu-primary rounded"
+                  />
+                  <span>Chỉ xem gửi lỗi</span>
+                </label>
+              </div>
 
-              {reminderDetails.pending_students && reminderDetails.pending_students.length > 0 ? (
+              {visiblePending.length > 0 ? (
                 <div className="border border-slate-200 rounded-2xl overflow-hidden max-h-56 overflow-y-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold sticky top-0">
                       <tr>
                         <th className="py-2.5 px-3">MSSV</th>
-                        <th className="py-2.5 px-3">Họ và tên</th>
+                        <th className="py-2.5 px-3">Họ tên</th>
                         <th className="py-2.5 px-3">Lớp</th>
-                        <th className="py-2.5 px-3">Email (@dlu.edu.vn)</th>
                         <th className="py-2.5 px-3 text-center">Số lần đã nhắc</th>
+                        <th className="py-2.5 px-3">Lần gần nhất</th>
+                        <th className="py-2.5 px-3">Kết quả</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {reminderDetails.pending_students.map((st) => (
-                        <tr key={st.id || st.email} className="hover:bg-slate-50/80">
-                          <td className="py-2 px-3 font-mono font-bold text-dlu-primary">
-                            {st.student_code || '—'}
-                          </td>
-                          <td className="py-2 px-3 font-semibold text-slate-800">
-                            {st.full_name}
-                          </td>
-                          <td className="py-2 px-3 text-slate-600">
-                            {st.class_name || '—'}
-                          </td>
-                          <td className="py-2 px-3 font-mono text-[11px] text-slate-600">
-                            {st.email}
-                          </td>
-                          <td className="py-2 px-3 text-center">
-                            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                              {st.reminder_count ?? 0} lần
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
+                      {visiblePending.map((st) => {
+                        const resultMeta =
+                          st.last_status === 'SENT'
+                            ? { label: 'Đã gửi', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
+                            : st.last_status === 'FAILED'
+                            ? { label: 'Lỗi', cls: 'bg-rose-50 text-rose-700 border-rose-200' }
+                            : st.last_status === 'SIMULATED'
+                            ? { label: 'Mô phỏng', cls: 'bg-amber-50 text-amber-800 border-amber-200' }
+                            : null;
+                        return (
+                          <tr key={st.id || st.email} className="hover:bg-slate-50/80">
+                            <td className="py-2 px-3 font-bold text-dlu-primary">
+                              {st.student_code || '—'}
+                            </td>
+                            <td className="py-2 px-3 font-semibold text-slate-800">
+                              {st.full_name}
+                            </td>
+                            <td className="py-2 px-3 text-slate-600">
+                              {st.class_name || '—'}
+                            </td>
+                            <td className="py-2 px-3 text-center">
+                              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                {st.reminder_count ?? 0} lần
+                              </span>
+                            </td>
+                            <td className="py-2 px-3 text-slate-500">
+                              {st.last_reminded_at ? formatShortDt(st.last_reminded_at) : '—'}
+                            </td>
+                            <td className="py-2 px-3">
+                              {resultMeta ? (
+                                <span
+                                  title={st.last_error || ''}
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${resultMeta.cls}`}
+                                >
+                                  {resultMeta.label}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400">Chưa gửi</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
               ) : (
                 <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-bold text-center">
-                  🎉 Tất cả sinh viên thuộc đối tượng đều đã hoàn thành khảo sát này!
+                  {onlyShowFailedStudents
+                    ? 'Không có sinh viên nào gặp lỗi gửi email.'
+                    : 'Tất cả sinh viên thuộc đối tượng đều đã hoàn thành khảo sát này.'}
                 </div>
               )}
             </div>
@@ -724,7 +809,7 @@ export default function SurveyListPage() {
             <div>
               <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
                 <History className="w-4 h-4 text-dlu-primary" />
-                <span>Lịch sử Email nhắc hạn gần đây ({reminderDetails.recent_reminders?.length || 0})</span>
+                <span>Lịch sử gửi gần đây ({reminderDetails.recent_reminders?.length || 0})</span>
               </h4>
 
               {reminderDetails.recent_reminders && reminderDetails.recent_reminders.length > 0 ? (
@@ -734,8 +819,8 @@ export default function SurveyListPage() {
                       <tr>
                         <th className="py-2 px-3">Email nhận</th>
                         <th className="py-2 px-3">Thời gian gửi</th>
-                        <th className="py-2 px-3">Kiểu gửi</th>
-                        <th className="py-2 px-3">Trạng thái</th>
+                        <th className="py-2 px-3">Nguồn</th>
+                        <th className="py-2 px-3">Kết quả</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -752,27 +837,24 @@ export default function SurveyListPage() {
                             : 'bg-amber-50 text-amber-800 border-amber-200';
                         const statusLabel =
                           log.status === 'SENT'
-                            ? 'Đã gửi thật'
+                            ? 'Đã gửi'
                             : log.status === 'FAILED'
-                            ? 'Lỗi gửi'
+                            ? 'Lỗi'
                             : 'Mô phỏng';
+                        const sourceLabel = isAuto
+                          ? (log.offset_hours ? `Tự động (mốc ${formatOffsetBadge(log.offset_hours)})` : 'Tự động')
+                          : `Thủ công – ${log.sender_name || 'Cán bộ'}`;
 
                         return (
                           <tr key={log.id || idx} className="hover:bg-slate-50/80">
-                            <td className="py-2 px-3 font-mono text-[11px] text-slate-800">
+                            <td className="py-2 px-3 text-[11px] text-slate-800">
                               {log.recipient_email || log.email}
                             </td>
                             <td className="py-2 px-3 text-slate-500">
                               {log.sent_at ? formatSurveyDateTime(log.sent_at) : '—'}
                             </td>
-                            <td className="py-2 px-3">
-                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                                isAuto
-                                  ? 'bg-blue-50 text-blue-700 border-blue-200'
-                                  : 'bg-purple-50 text-purple-700 border-purple-200'
-                              }`}>
-                                {isAuto ? 'Tự động' : 'Thủ công'}
-                              </span>
+                            <td className="py-2 px-3 text-slate-700 font-medium">
+                              {sourceLabel}
                             </td>
                             <td className="py-2 px-3">
                               <span
@@ -781,11 +863,6 @@ export default function SurveyListPage() {
                               >
                                 {statusLabel}
                               </span>
-                              {log.status === 'FAILED' && log.error_message && (
-                                <div className="text-[10px] text-rose-600 mt-0.5 truncate max-w-[160px]" title={log.error_message}>
-                                  {log.error_message}
-                                </div>
-                              )}
                             </td>
                           </tr>
                         );
@@ -800,7 +877,8 @@ export default function SurveyListPage() {
               )}
             </div>
           </div>
-        ) : (
+          );
+        })() : (
           <div className="py-6 text-center text-xs text-slate-500">
             Không có dữ liệu nhắc hạn.
           </div>

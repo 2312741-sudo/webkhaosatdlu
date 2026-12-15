@@ -20,6 +20,16 @@ class ReminderController {
     }
   }
 
+  async previewSurveyReminderEmail(req, res, next) {
+    try {
+      const surveyId = Number(req.params.surveyId);
+      const data = await emailReminderService.buildReminderPreview(surveyId);
+      res.status(200).json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async sendSurveyReminders(req, res, next) {
     try {
       const surveyId = Number(req.params.surveyId);
@@ -29,14 +39,14 @@ class ReminderController {
         force,
         actorUserId: req.user.id
       });
-      let message = 'Tất cả sinh viên chưa làm bài đã nhận email nhắc nhở trong 24 giờ qua (hoặc toàn bộ sinh viên đã hoàn thành).';
+      let message = 'Tất cả sinh viên chưa làm bài đã nhận email nhắc nhở trong 24 giờ qua hoặc đã hoàn thành.';
       if (result.actual_sent_count > 0) {
-        message = `Đã gửi email thật thành công tới ${result.actual_sent_count} sinh viên qua ${result.delivery_mode}${result.failed_count > 0 ? ` (${result.failed_count} lỗi)` : ''}.`;
+        message = `Đã gửi ${result.actual_sent_count} email qua ${result.delivery_mode}${result.failed_count > 0 ? ` (${result.failed_count} lỗi)` : ''}.`;
       } else if (result.failed_count > 0) {
         const firstErr = result.reminders.find(r => r.status === 'FAILED')?.error_message;
         message = `Gửi email thất bại cho ${result.failed_count} sinh viên${firstErr ? `: ${firstErr}` : '.'}`;
       } else if (result.simulated_count > 0) {
-        message = `Đã ghi nhận ${result.simulated_count} lượt nhắc nhở ở chế độ MÔ PHỎNG (chưa cấu hình BREVO_API_KEY / RESEND_API_KEY / SMTP).`;
+        message = `Đã ghi nhận ${result.simulated_count} lượt nhắc nhở ở chế độ mô phỏng (chưa cấu hình BREVO_API_KEY / RESEND_API_KEY / SMTP).`;
       }
 
       res.status(200).json({
@@ -56,14 +66,14 @@ class ReminderController {
       if (result.status === 'FAILED') {
         return res.status(502).json({
           success: false,
-          message: `Gửi email thử thất bại (${result.provider}): ${result.error_message || 'Lỗi không xác định'}`,
+          message: `Gửi email thử thất bại (${result.provider}): ${result.error_message || 'Lỗi không xác định'}.`,
           data: result
         });
       }
       res.status(200).json({
         success: true,
         message: result.status === 'SENT'
-          ? `Đã gửi email thử nghiệm thành công tới ${result.recipient_email} qua ${result.provider}!`
+          ? `Đã gửi email thử tới ${result.recipient_email} qua ${result.provider}.`
           : `Đã mô phỏng gửi thử tới ${result.recipient_email} (chưa cấu hình BREVO_API_KEY / RESEND_API_KEY / SMTP).`,
         data: result
       });
@@ -74,11 +84,10 @@ class ReminderController {
 
   async scanAutoReminders(req, res, next) {
     try {
-      const withinHours = Number(req.body && req.body.withinHours) || 72;
-      const result = await emailReminderService.scanAndSendAutoReminders({ withinHours });
+      const result = await emailReminderService.scanAndSendAutoReminders();
       res.status(200).json({
         success: true,
-        message: `Đã quét ${result.scanned_surveys} khảo sát đang mở (${result.expiring_surveys} khảo sát sắp hết hạn trong ${withinHours}h), gửi ${result.total_emails_sent} email nhắc nhở.`,
+        message: `Đã quét ${result.scanned_surveys} khảo sát (${result.expiring_surveys} khảo sát tới mốc nhắc), gửi ${result.total_emails_sent} email.`,
         data: result
       });
     } catch (error) {

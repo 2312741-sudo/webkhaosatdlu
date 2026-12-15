@@ -593,7 +593,47 @@ async function runTests() {
 
   delete process.env.RESEND_API_KEY;
   global.fetch = originalFetch;
-  console.log('  - Cổng gửi email HTTPS (Brevo / Resend), xử lý lỗi FAILED & link /survey/:token hoạt động chính xác');
+
+  // 8.7 Nhắc hạn theo mốc (20h còn lại -> mốc 24h, bỏ qua bảo lưu, tắt reminder_enabled)
+  await expectError(() => surveyService.updateSurvey(2, { reminder_offsets: '24,24' }, adminAuth.user), 400);
+  await expectError(() => surveyService.updateSurvey(2, { reminder_offsets: '800' }, adminAuth.user), 400);
+
+  const previewEmail = await emailReminderService.buildReminderPreview(2);
+  assert(previewEmail.html.includes('Nguyễn Văn A'), 'Email xem trước phải dùng tên Nguyễn Văn A');
+
+  const in20Hours = new Date(Date.now() + 20 * 3600 * 1000).toISOString();
+  const milestoneSurvey = await surveyService.createSurvey({
+    title: 'Khảo sát test mốc 20h',
+    status: 'PUBLISHED',
+    end_time: in20Hours,
+    reminder_enabled: 1,
+    reminder_offsets: '72,24,3',
+    targets: [{ target_type: 'ALL', target_value: 'ALL' }]
+  }, staffAuth.user);
+
+  const mStatus = await emailReminderService.getSurveyReminderStatus(milestoneSurvey.id);
+  assert(!mStatus.pending_students.some(s => s.student_code === '2211290'), 'Sinh viên bảo lưu không nằm trong danh sách nhận nhắc hạn');
+
+  // Tắt reminder_enabled ở khảo sát 2 để scan chỉ chạy trên milestoneSurvey
+  await surveyService.updateSurvey(2, { reminder_enabled: 0 }, adminAuth.user);
+  const milestoneScan1 = await emailReminderService.scanAndSendAutoReminders();
+  const msDetail1 = milestoneScan1.details.find(d => d.survey_id === milestoneSurvey.id);
+  assert(msDetail1, 'Phải quét được khảo sát còn 20h');
+  assert.strictEqual(msDetail1.offset_hours, 24, 'Còn 20h với mốc 72,24,3 phải chọn mốc 24');
+  assert.strictEqual(msDetail1.sent_count, mStatus.pending_count, 'Gửi đúng số sinh viên đang học chưa nộp');
+  assert(!msDetail1.reminders.some(r => r.recipient_email === '2211290@dlu.edu.vn'), 'Sinh viên bảo lưu không nhận email');
+
+  const milestoneScan2 = await emailReminderService.scanAndSendAutoReminders();
+  assert.strictEqual(milestoneScan2.total_emails_sent, 0, 'Quét lần 2 ở cùng mốc 24h phải gửi 0');
+
+  await surveyService.updateSurvey(milestoneSurvey.id, { reminder_enabled: 0 }, staffAuth.user);
+  const disabledScan = await emailReminderService.scanAndSendAutoReminders();
+  assert.strictEqual(disabledScan.total_emails_sent, 0, 'Khi tắt reminder_enabled phải không gửi');
+
+  const manualHistory = await emailReminderService.getSurveyReminderStatus(2);
+  assert(manualHistory.recent_reminders.some(r => r.trigger_type === 'MANUAL_STAFF' && r.sender_name === 'ThS. Nguyễn Văn Hải'), 'Lịch sử gửi thủ công phải lưu sender_name');
+
+  console.log('  - Nhắc hạn theo mốc (20h -> mốc 24h), xem trước email, bảo lưu & tắt nhắc tự động hoạt động chính xác');
   console.log('✅ Module 7 PASS!\n');
 
   console.log('🎉 TẤT CẢ CÁC MODULE BACKEND ĐÃ ĐẠT 100% KIỂM THỬ THÀNH CÔNG!');
