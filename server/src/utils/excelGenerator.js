@@ -5,20 +5,17 @@ const db = require('../config/db');
 /**
  * Tạo file Excel xuất báo cáo khảo sát chuẩn format DLU
  */
-async function generateSurveyExcel(surveyId) {
-  const analytics = await analyticsService.getSurveyAnalytics(surveyId);
+async function generateSurveyExcel(surveyId, filters = {}) {
+  const analytics = await analyticsService.getSurveyAnalytics(surveyId, filters);
   const { survey, summary, questions, category_breakdown } = analytics;
+  const scopeText = analyticsService.formatScopeLabel(filters);
 
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'Trường Đại học Đà Lạt - Hệ thống Khảo sát DLU';
   workbook.created = new Date();
 
-  // -------------------------------------------------------------
-  // Sheet 1: THỐNG KÊ TỔNG QUAN
-  // -------------------------------------------------------------
   const summarySheet = workbook.addWorksheet('Thống kê tổng quan');
 
-  // Header tiêu đề DLU
   summarySheet.mergeCells('A1:G1');
   const titleCell1 = summarySheet.getCell('A1');
   titleCell1.value = 'TRƯỜNG ĐẠI HỌC ĐÀ LẠT - KHOA CÔNG NGHỆ THÔNG TIN';
@@ -33,8 +30,8 @@ async function generateSurveyExcel(surveyId) {
 
   summarySheet.addRow([]);
 
-  // Thông tin tổng quát
   summarySheet.addRow(['Thông tin khảo sát:', '']);
+  summarySheet.addRow(['Phạm vi dữ liệu:', scopeText]);
   summarySheet.addRow(['Đơn vị tổ chức:', survey.faculty_name || 'Toàn trường']);
   summarySheet.addRow(['Người tạo:', survey.creator_name]);
   summarySheet.addRow(['Tổng số lượt phản hồi:', summary.total_responses]);
@@ -42,8 +39,7 @@ async function generateSurveyExcel(surveyId) {
   summarySheet.addRow(['Thời gian làm bài trung bình:', `${summary.avg_completion_time_minutes} phút`]);
   summarySheet.addRow(['Thời điểm xuất báo cáo:', new Date().toLocaleString('vi-VN')]);
 
-  // Format header thông tin
-  for (let r = 4; r <= 10; r++) {
+  for (let r = 4; r <= 11; r++) {
     summarySheet.getCell(`A${r}`).font = { bold: true };
   }
 
@@ -127,13 +123,7 @@ async function generateSurveyExcel(surveyId) {
   // -------------------------------------------------------------
   const rawSheet = workbook.addWorksheet('Dữ liệu phản hồi chi tiết');
 
-  const responses = db.query(`
-    SELECT sr.*, u.student_code, u.full_name, u.class_name, u.academic_year
-    FROM survey_responses sr
-    LEFT JOIN users u ON sr.student_id = u.id
-    WHERE sr.survey_id = ?
-    ORDER BY sr.submitted_at ASC
-  `, [surveyId]);
+  const responses = analyticsService.getFilteredResponses(surveyId, survey, filters);
 
   const rawHeaders = ['Mã phản hồi', 'Mã sinh viên', 'Họ và tên', 'Lớp', 'Khóa', 'Thời gian nộp', 'Thời gian làm (giây)'];
   questions.forEach(q => {

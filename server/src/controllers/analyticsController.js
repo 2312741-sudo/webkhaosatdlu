@@ -5,6 +5,7 @@ class AnalyticsController {
     try {
       const surveyId = Number(req.params.surveyId);
       const filters = {
+        identity: req.query.identity,
         className: req.query.class_name,
         academicYear: req.query.academic_year,
         dateFrom: req.query.date_from,

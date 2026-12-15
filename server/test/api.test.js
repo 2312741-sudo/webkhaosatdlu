@@ -410,18 +410,41 @@ async function runTests() {
   assert(publicRespondent && publicRespondent.is_anonymous === false && publicRespondent.student_code === '2311238', 'Danh tính người chọn công khai phải hiển thị đầy đủ');
   assert(analytics.summary.overall_satisfaction_score > 4.0, 'Điểm hài lòng phải được tính toán chính xác');
   assert(analytics.questions.length > 0, 'Phải có danh sách thống kê câu hỏi');
-  console.log(`  - Thống kê khảo sát: Tổng ${analytics.summary.total_responses} lượt nộp (Công khai: ${analytics.summary.public_responses}, Ẩn danh: ${analytics.summary.anonymous_responses}), Điểm TB: ${analytics.summary.overall_satisfaction_score}/5.0`);
+
+  // 8.6 Lọc thống kê Công khai / Ẩn danh & identity_breakdown
+  assert(analytics.identity_breakdown, 'Phải trả về identity_breakdown');
+  assert.strictEqual(analytics.identity_breakdown.all.count, analytics.summary.total_responses);
+  assert.strictEqual(analytics.identity_breakdown.public.count, analytics.summary.public_responses);
+  assert.strictEqual(analytics.identity_breakdown.anonymous.count, analytics.summary.anonymous_responses);
+
+  const publicOnly = await analyticsService.getSurveyAnalytics(1, { identity: 'PUBLIC' });
+  assert.strictEqual(publicOnly.summary.total_responses, analytics.identity_breakdown.public.count, 'identity=PUBLIC chỉ đếm phản hồi công khai');
+  assert.strictEqual(publicOnly.summary.anonymous_responses, 0);
+  assert(publicOnly.respondents.every(r => r.is_anonymous === false));
+  assert.strictEqual(publicOnly.summary.overall_satisfaction_score, analytics.identity_breakdown.public.avg_score, 'Điểm TB công khai phải khớp identity_breakdown');
+  assert.strictEqual(publicOnly.identity_breakdown.all.count, analytics.identity_breakdown.all.count, 'identity_breakdown không thay đổi khi lọc');
+
+  const anonOnly = await analyticsService.getSurveyAnalytics(1, { identity: 'ANONYMOUS' });
+  assert.strictEqual(anonOnly.summary.total_responses, analytics.identity_breakdown.anonymous.count, 'identity=ANONYMOUS chỉ đếm phản hồi ẩn danh');
+  assert.strictEqual(anonOnly.summary.public_responses, 0);
+  assert(anonOnly.respondents.every(r => r.is_anonymous === true));
+
+  console.log(`  - Thống kê khảo sát & lọc Công khai/Ẩn danh: Tổng ${analytics.summary.total_responses} (Công khai: ${analytics.summary.public_responses}, Ẩn danh: ${analytics.summary.anonymous_responses}), Điểm TB: ${analytics.summary.overall_satisfaction_score}/5.0`);
   console.log('✅ Module 4 PASS!\n');
 
   // 6. Test Reports Module
   console.log('👉 Kiểm tra Module 5: Xuất báo cáo Excel & PDF...');
   const excelWorkbook = await generateSurveyExcel(1);
   assert(excelWorkbook.worksheets.length === 2, 'File Excel phải có 2 worksheets (Tổng quan + Dữ liệu thô)');
-  console.log('  - Xuất file Excel (.xlsx) 2 sheets thành công');
 
-  const pdfBuffer = await generateSurveyPdf(1);
+  const publicExcel = await generateSurveyExcel(1, { identity: 'PUBLIC' });
+  const rawSheet = publicExcel.worksheets[1];
+  assert.strictEqual(rawSheet.rowCount - 1, analytics.identity_breakdown.public.count, 'Sheet dữ liệu thô lọc PUBLIC phải đúng số dòng công khai');
+  console.log('  - Xuất file Excel (.xlsx) 2 sheets (toàn bộ & theo bộ lọc) thành công');
+
+  const pdfBuffer = await generateSurveyPdf(1, { identity: 'ANONYMOUS' });
   assert(pdfBuffer.length > 1000, 'PDF Buffer phải có kích thước hợp lệ');
-  console.log(`  - Xuất file PDF thành công (${pdfBuffer.length} bytes)`);
+  console.log(`  - Xuất file PDF theo bộ lọc thành công (${pdfBuffer.length} bytes)`);
   console.log('✅ Module 5 PASS!\n');
 
   // 7. Test Admin Management Module

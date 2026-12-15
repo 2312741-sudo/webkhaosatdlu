@@ -6,15 +6,9 @@ import DashboardLayout from '../../components/layout/DashboardLayout';
 import { 
   History, 
   Search, 
-  Filter, 
   FileSpreadsheet, 
   FileText, 
-  BarChart3, 
-  Calendar, 
-  Users, 
-  Building2,
-  Sparkles,
-  Download
+  BarChart3
 } from 'lucide-react';
 import { useToast } from '../../contexts/ToastContext';
 
@@ -58,7 +52,7 @@ export default function SurveyHistoryPage() {
 
   const handleExportExcel = async (surveyId, title) => {
     try {
-      const res = await api.get(`/reports/surveys/${surveyId}/excel`, {
+      const res = await api.get(`/reports/${surveyId}/excel`, {
         responseType: 'blob'
       });
       const url = window.URL.createObjectURL(new Blob([res.data]));
@@ -68,7 +62,7 @@ export default function SurveyHistoryPage() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      success(`Đã xuất báo cáo Excel cho "${title}"`);
+      success(`Đã xuất báo cáo Excel cho "${title}".`);
     } catch (error) {
       toastError('Lỗi khi tải file Excel.');
     }
@@ -76,7 +70,7 @@ export default function SurveyHistoryPage() {
 
   const handleExportPdf = async (surveyId, title) => {
     try {
-      const res = await api.get(`/reports/surveys/${surveyId}/pdf`, {
+      const res = await api.get(`/reports/${surveyId}/pdf`, {
         responseType: 'blob'
       });
       const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
@@ -86,7 +80,7 @@ export default function SurveyHistoryPage() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      success(`Đã xuất báo cáo PDF cho "${title}"`);
+      success(`Đã xuất báo cáo PDF cho "${title}".`);
     } catch (error) {
       toastError('Lỗi khi tải file PDF.');
     }

@@ -10,9 +10,10 @@ const FONT_ITALIC = path.join(__dirname, '../assets/fonts/Roboto-Italic.ttf');
 /**
  * Tạo tài liệu PDF báo cáo khảo sát với font tiếng Việt Unicode chuẩn
  */
-async function generateSurveyPdf(surveyId) {
-  const analytics = await analyticsService.getSurveyAnalytics(surveyId);
+async function generateSurveyPdf(surveyId, filters = {}) {
+  const analytics = await analyticsService.getSurveyAnalytics(surveyId, filters);
   const { survey, summary, category_breakdown, questions } = analytics;
+  const scopeText = analyticsService.formatScopeLabel(filters);
 
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ margin: 40, size: 'A4' });
@@ -56,10 +57,11 @@ async function generateSurveyPdf(surveyId) {
 
     // Metadata
     doc.fontSize(9.5).font(fontRegular).fillColor('#222222');
+    doc.text(`• ${scopeText}`);
     doc.text(`• Đơn vị tổ chức: ${survey.faculty_name || 'Toàn trường'}`);
     doc.text(`• Người lập khảo sát: ${survey.creator_name || 'Cán bộ khảo sát'}`);
     doc.text(`• Tổng số lượt sinh viên tham gia: ${summary.total_responses} lượt phản hồi (Công khai: ${summary.public_responses || 0}, Ẩn danh: ${summary.anonymous_responses || 0})`);
-    doc.text(`• Điểm đánh giá hài lòng trung bình: ${summary.overall_satisfaction_score} / 5.0 ⭐`);
+    doc.text(`• Điểm đánh giá hài lòng trung bình: ${summary.overall_satisfaction_score} / 5.0`);
     doc.text(`• Thời gian làm bài trung bình: ${summary.avg_completion_time_minutes} phút`);
     doc.text(`• Thời điểm xuất báo cáo: ${new Date().toLocaleString('vi-VN')}`);
     doc.moveDown(0.8);

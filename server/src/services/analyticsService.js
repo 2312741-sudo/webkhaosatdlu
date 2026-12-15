@@ -1,6 +1,113 @@
 const db = require('../config/db');
 
 class AnalyticsService {
+  normalizeIdentityFilter(identity) {
+    const val = String(identity || 'ALL').trim().toUpperCase();
+    if (val === 'PUBLIC' || val === 'ANONYMOUS') return val;
+    return 'ALL';
+  }
+
+  buildResponseWhere(surveyId, survey, filters = {}) {
+    let whereSql = ' WHERE sr.survey_id = ?';
+    const params = [surveyId];
+
+    const identity = this.normalizeIdentityFilter(filters.identity);
+    const surveyForcedAnon = Boolean(survey && survey.is_anonymous);
+
+    if (identity === 'PUBLIC') {
+      if (surveyForcedAnon) {
+        whereSql += ' AND 1 = 0';
+      } else {
+        whereSql += ' AND COALESCE(sr.is_anonymous, 0) = 0';
+      }
+    } else if (identity === 'ANONYMOUS' && !surveyForcedAnon) {
+      whereSql += ' AND COALESCE(sr.is_anonymous, 0) = 1';
+    }
+
+    if (filters.className) {
+      whereSql += ' AND u.class_name = ?';
+      params.push(filters.className);
+    }
+    if (filters.academicYear) {
+      whereSql += ' AND u.academic_year = ?';
+      params.push(filters.academicYear);
+    }
+    if (filters.dateFrom) {
+      whereSql += ' AND sr.submitted_at >= ?';
+      params.push(filters.dateFrom);
+    }
+    if (filters.dateTo) {
+      whereSql += ' AND sr.submitted_at <= ?';
+      params.push(filters.dateTo + ' 23:59:59');
+    }
+
+    return { whereSql, params };
+  }
+
+  getFilteredResponses(surveyId, survey, filters = {}) {
+    const { whereSql, params } = this.buildResponseWhere(surveyId, survey, filters);
+    return db.query(`
+      SELECT sr.*, u.full_name, u.student_code, u.class_name, u.academic_year
+      FROM survey_responses sr
+      LEFT JOIN users u ON sr.student_id = u.id
+      ${whereSql}
+      ORDER BY sr.submitted_at ASC
+    `, params);
+  }
+
+  computeIdentityBreakdown(surveyId, surveyForcedAnon) {
+    const rows = db.query(`
+      SELECT sr.id,
+             COALESCE(sr.is_anonymous, 0) as is_anon,
+             a.rating_value
+      FROM survey_responses sr
+      LEFT JOIN answers a ON a.response_id = sr.id AND a.rating_value IS NOT NULL
+      WHERE sr.survey_id = ?
+    `, [surveyId]);
+
+    const seenResp = { all: new Set(), public: new Set(), anonymous: new Set() };
+    const ratingSums = { all: 0, public: 0, anonymous: 0 };
+    const ratingCounts = { all: 0, public: 0, anonymous: 0 };
+
+    for (const r of rows) {
+      const isAnon = surveyForcedAnon || Boolean(r.is_anon);
+      const group = isAnon ? 'anonymous' : 'public';
+
+      seenResp.all.add(r.id);
+      seenResp[group].add(r.id);
+
+      if (r.rating_value !== null && r.rating_value !== undefined) {
+        ratingSums.all += Number(r.rating_value);
+        ratingCounts.all++;
+        ratingSums[group] += Number(r.rating_value);
+        ratingCounts[group]++;
+      }
+    }
+
+    const avg = (sum, cnt) => (cnt > 0 ? Number((sum / cnt).toFixed(2)) : 0);
+
+    return {
+      all: { count: seenResp.all.size, avg_score: avg(ratingSums.all, ratingCounts.all) },
+      public: { count: seenResp.public.size, avg_score: avg(ratingSums.public, ratingCounts.public) },
+      anonymous: { count: seenResp.anonymous.size, avg_score: avg(ratingSums.anonymous, ratingCounts.anonymous) }
+    };
+  }
+
+  formatScopeLabel(filters = {}) {
+    const parts = [];
+    const identity = this.normalizeIdentityFilter(filters.identity);
+    if (identity === 'PUBLIC') parts.push('chỉ phản hồi công khai');
+    else if (identity === 'ANONYMOUS') parts.push('chỉ phản hồi ẩn danh');
+    else parts.push('tất cả phản hồi');
+
+    if (filters.className) parts.push(`lớp ${filters.className}`);
+    if (filters.academicYear) parts.push(`khóa ${filters.academicYear}`);
+    if (filters.dateFrom) parts.push(`từ ${filters.dateFrom}`);
+    if (filters.dateTo) parts.push(`đến ${filters.dateTo}`);
+
+    return `Phạm vi: ${parts.join('; ')}`;
+  }
+
   /**
    * Tính toán toàn bộ dữ liệu thống kê biểu đồ cho một khảo sát
    */
@@ -17,35 +124,10 @@ class AnalyticsService {
       throw { statusCode: 404, message: 'Không tìm thấy phiếu khảo sát.' };
     }
 
-    // Xây dựng câu query lọc responses
-    let responseSql = `
-      SELECT sr.*, u.full_name, u.student_code, u.class_name, u.academic_year
-      FROM survey_responses sr
-      LEFT JOIN users u ON sr.student_id = u.id
-      WHERE sr.survey_id = ?
-    `;
-    const responseParams = [surveyId];
-
-    if (filters.className) {
-      responseSql += ` AND u.class_name = ?`;
-      responseParams.push(filters.className);
-    }
-    if (filters.academicYear) {
-      responseSql += ` AND u.academic_year = ?`;
-      responseParams.push(filters.academicYear);
-    }
-    if (filters.dateFrom) {
-      responseSql += ` AND sr.submitted_at >= ?`;
-      responseParams.push(filters.dateFrom);
-    }
-    if (filters.dateTo) {
-      responseSql += ` AND sr.submitted_at <= ?`;
-      responseParams.push(filters.dateTo + ' 23:59:59');
-    }
-
-    const responses = db.query(responseSql, responseParams);
+    const responses = this.getFilteredResponses(surveyId, survey, filters);
     const totalResponses = responses.length;
     const responseIds = responses.map(r => r.id);
+    const identityBreakdown = this.computeIdentityBreakdown(surveyId, Boolean(survey.is_anonymous));
 
     // Tính thời gian làm bài trung bình
     const totalTimeSeconds = responses.reduce((sum, r) => sum + (r.completion_time_seconds || 0), 0);
@@ -267,6 +349,7 @@ class AnalyticsService {
         avg_completion_time_minutes: avgTimeMinutes,
         overall_satisfaction_score: overallScore
       },
+      identity_breakdown: identityBreakdown,
       category_breakdown: categoryBreakdown,
       class_distribution: classDistribution,
       timeline,

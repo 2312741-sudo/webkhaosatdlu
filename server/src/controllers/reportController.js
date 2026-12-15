@@ -3,13 +3,24 @@ const { generateSurveyPdf } = require('../utils/pdfGenerator');
 const db = require('../config/db');
 
 class ReportController {
+  extractFilters(query = {}) {
+    return {
+      identity: query.identity,
+      className: query.class_name,
+      academicYear: query.academic_year,
+      dateFrom: query.date_from,
+      dateTo: query.date_to
+    };
+  }
+
   /**
    * Xuất báo cáo Excel (.xlsx)
    */
   async exportExcel(req, res, next) {
     try {
       const surveyId = Number(req.params.surveyId);
-      const workbook = await generateSurveyExcel(surveyId);
+      const filters = this.extractFilters(req.query);
+      const workbook = await generateSurveyExcel(surveyId, filters);
 
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', `attachment; filename=Bao_cao_khao_sat_${surveyId}.xlsx`);
@@ -27,7 +38,8 @@ class ReportController {
   async exportPdf(req, res, next) {
     try {
       const surveyId = Number(req.params.surveyId);
-      const pdfBuffer = await generateSurveyPdf(surveyId);
+      const filters = this.extractFilters(req.query);
+      const pdfBuffer = await generateSurveyPdf(surveyId, filters);
 
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename=Bao_cao_khao_sat_${surveyId}.pdf`);
