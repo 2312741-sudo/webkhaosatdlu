@@ -12,6 +12,7 @@ const responseRoutes = require('./routes/responseRoutes');
 const analyticsRoutes = require('./routes/analyticsRoutes');
 const reportRoutes = require('./routes/reportRoutes');
 const userRoutes = require('./routes/userRoutes');
+const studentRoutes = require('./routes/studentRoutes');
 const reminderRoutes = require('./routes/reminderRoutes');
 const emailReminderService = require('./services/emailReminderService');
 
@@ -101,6 +102,7 @@ app.use('/api/responses', responseRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/students', studentRoutes);
 app.use('/api/reminders', reminderRoutes);
 
 // Central Error Handler

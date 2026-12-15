@@ -10,7 +10,10 @@ class UserService {
   async getAllUsers(filters = {}) {
     let sql = `
       SELECT u.id, u.student_code, u.email, u.full_name, u.role, u.faculty_id,
-             u.class_name, u.academic_year, u.is_active, u.created_at,
+             u.class_name, u.academic_year, u.is_active,
+             COALESCE(u.enrollment_status, 'STUDYING') as enrollment_status,
+             COALESCE(u.profile_source, 'MANUAL') as profile_source,
+             u.imported_at, u.updated_at, u.created_at,
              f.name as faculty_name, f.code as faculty_code
       FROM users u
       LEFT JOIN faculties f ON u.faculty_id = f.id
@@ -21,6 +24,12 @@ class UserService {
     if (filters.role) {
       sql += ` AND u.role = ?`;
       params.push(filters.role);
+    } else if (filters.roles) {
+      const roleList = String(filters.roles).split(',').map((r) => r.trim().toUpperCase()).filter(Boolean);
+      if (roleList.length > 0) {
+        sql += ` AND u.role IN (${roleList.map(() => '?').join(',')})`;
+        params.push(...roleList);
+      }
     }
     if (filters.facultyId) {
       sql += ` AND u.faculty_id = ?`;
@@ -42,7 +51,10 @@ class UserService {
   async getUserById(userId) {
     const user = db.get(`
       SELECT u.id, u.student_code, u.email, u.full_name, u.role, u.faculty_id,
-             u.class_name, u.academic_year, u.is_active, u.created_at,
+             u.class_name, u.academic_year, u.is_active,
+             COALESCE(u.enrollment_status, 'STUDYING') as enrollment_status,
+             COALESCE(u.profile_source, 'MANUAL') as profile_source,
+             u.imported_at, u.updated_at, u.created_at,
              f.name as faculty_name, f.code as faculty_code
       FROM users u
       LEFT JOIN faculties f ON u.faculty_id = f.id
@@ -114,9 +126,8 @@ class UserService {
       throw { statusCode: 404, message: 'Không tìm thấy người dùng.' };
     }
 
-    const { student_code, email, full_name, role, faculty_id, class_name, academic_year, is_active } = data;
+    const { student_code, email, full_name, role, faculty_id, class_name, academic_year, is_active, enrollment_status } = data;
 
-    // Kiểm tra trùng email nếu thay đổi
     if (email && email.trim().toLowerCase() !== user.email.toLowerCase()) {
       const existing = db.get('SELECT id FROM users WHERE LOWER(email) = ? AND id != ?', [email.trim().toLowerCase(), userId]);
       if (existing) {
@@ -124,20 +135,39 @@ class UserService {
       }
     }
 
+    const cleanStudentCode = student_code !== undefined ? (student_code ? String(student_code).trim() : null) : user.student_code;
+    if (cleanStudentCode && cleanStudentCode !== user.student_code) {
+      const dupCode = db.get('SELECT id FROM users WHERE student_code = ? AND id != ?', [cleanStudentCode, userId]);
+      if (dupCode) {
+        throw { statusCode: 400, message: 'Mã số sinh viên đã được sử dụng bởi tài khoản khác.' };
+      }
+    }
+
+    let cleanEnrollmentStatus = user.enrollment_status || 'STUDYING';
+    if (enrollment_status !== undefined && enrollment_status !== null && String(enrollment_status).trim() !== '') {
+      const upper = String(enrollment_status).trim().toUpperCase();
+      if (!['STUDYING', 'DEFERRED', 'DROPPED'].includes(upper)) {
+        throw { statusCode: 400, message: 'Trạng thái học tập không hợp lệ (STUDYING, DEFERRED, DROPPED).' };
+      }
+      cleanEnrollmentStatus = upper;
+    }
+
     db.run(`
       UPDATE users
       SET student_code = ?, email = ?, full_name = ?, role = ?, faculty_id = ?, 
-          class_name = ?, academic_year = ?, is_active = ?, updated_at = CURRENT_TIMESTAMP
+          class_name = ?, academic_year = ?, is_active = ?, enrollment_status = ?,
+          profile_source = 'MANUAL', updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
     `, [
-      student_code !== undefined ? (student_code ? student_code.trim() : null) : user.student_code,
+      cleanStudentCode,
       email !== undefined ? email.trim().toLowerCase() : user.email,
       full_name !== undefined ? full_name.trim() : user.full_name,
       role !== undefined ? role : user.role,
-      faculty_id !== undefined ? faculty_id : user.faculty_id,
+      faculty_id !== undefined ? (faculty_id || null) : user.faculty_id,
       class_name !== undefined ? (class_name ? class_name.trim() : null) : user.class_name,
       academic_year !== undefined ? (academic_year ? academic_year.trim() : null) : user.academic_year,
       is_active !== undefined ? (is_active ? 1 : 0) : user.is_active,
+      cleanEnrollmentStatus,
       userId
     ]);
 

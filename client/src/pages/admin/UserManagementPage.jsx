@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../../services/api';
 import { useToast } from '../../contexts/ToastContext';
 import Badge from '../../components/common/Badge';
@@ -8,14 +9,10 @@ import {
   Users, 
   UserPlus, 
   Search, 
-  Filter, 
   Edit, 
   Key, 
   Power, 
-  Trash2, 
-  ShieldCheck,
-  Building2,
-  Lock
+  Trash2
 } from 'lucide-react';
 
 export default function UserManagementPage() {
@@ -25,7 +22,7 @@ export default function UserManagementPage() {
   const [faculties, setFaculties] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [roleFilter, setRoleFilter] = useState('');
+  const [roleFilter, setRoleFilter] = useState('STAFF_ADMIN');
   const [facultyFilter, setFacultyFilter] = useState('');
 
   // Modal State
@@ -57,7 +54,11 @@ export default function UserManagementPage() {
     try {
       let url = '/users';
       const params = new URLSearchParams();
-      if (roleFilter) params.append('role', roleFilter);
+      if (roleFilter === 'STAFF_ADMIN') {
+        params.append('roles', 'STAFF,ADMIN');
+      } else if (roleFilter) {
+        params.append('role', roleFilter);
+      }
       if (facultyFilter) params.append('facultyId', facultyFilter);
       if (search) params.append('search', search);
       if (params.toString()) url += `?${params.toString()}`;
@@ -190,16 +191,25 @@ export default function UserManagementPage() {
 
   return (
     <DashboardLayout
-      title="QUẢN LÝ NGƯỜI DÙNG & PHÂN QUYỀN HỆ THỐNG"
-      subtitle="Quản lý danh sách tài khoản Sinh viên, Cán bộ khảo sát và Quản trị viên trong hệ sinh thái DLU"
+      title="Quản lý người dùng"
+      subtitle="Quản lý tài khoản Cán bộ khảo sát và Quản trị viên hệ thống."
       actionButton={
-        <button
-          onClick={handleOpenCreateModal}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-dlu-primary text-white text-xs font-bold hover:bg-dlu-hover shadow-md transition"
-        >
-          <UserPlus className="w-4 h-4 text-dlu-accent" />
-          <span>Thêm người dùng mới</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            to="/admin/students"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 shadow-sm transition"
+          >
+            <Users className="w-4 h-4 text-dlu-primary" />
+            <span>Danh sách sinh viên</span>
+          </Link>
+          <button
+            onClick={handleOpenCreateModal}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-dlu-primary text-white text-xs font-bold hover:bg-dlu-hover shadow-md transition"
+          >
+            <UserPlus className="w-4 h-4 text-dlu-accent" />
+            <span>Thêm tài khoản</span>
+          </button>
+        </div>
       }
     >
       {/* Filter and Search Bar */}
@@ -209,7 +219,7 @@ export default function UserManagementPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm theo tên, email, MSSV..."
+            placeholder="Tìm theo tên, email..."
             className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-dlu-primary transition"
           />
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
@@ -221,10 +231,10 @@ export default function UserManagementPage() {
             onChange={(e) => setRoleFilter(e.target.value)}
             className="bg-slate-50 border border-slate-200 rounded-xl text-xs py-2 px-3 font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-dlu-primary"
           >
+            <option value="STAFF_ADMIN">Cán bộ & Quản trị viên</option>
+            <option value="STAFF">Chỉ Cán bộ khảo sát</option>
+            <option value="ADMIN">Chỉ Quản trị viên</option>
             <option value="">Tất cả vai trò</option>
-            <option value="STUDENT">Sinh viên</option>
-            <option value="STAFF">Cán bộ khảo sát</option>
-            <option value="ADMIN">Quản trị viên</option>
           </select>
 
           <select

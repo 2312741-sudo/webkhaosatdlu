@@ -17,6 +17,7 @@ import QuestionBuilderPage from './pages/staff/QuestionBuilderPage';
 import SurveyAnalyticsPage from './pages/analytics/SurveyAnalyticsPage';
 import SurveyHistoryPage from './pages/analytics/SurveyHistoryPage';
 import UserManagementPage from './pages/admin/UserManagementPage';
+import StudentRosterPage from './pages/admin/StudentRosterPage';
 import AuditLogPage from './pages/admin/AuditLogPage';
 
 function HomeRedirect() {
@@ -129,6 +130,14 @@ export default function App() {
           />
 
           {/* Admin Management */}
+          <Route
+            path="/admin/students"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <StudentRosterPage />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="/admin/users"
             element={

@@ -4,8 +4,15 @@
 function errorHandler(err, req, res, next) {
   console.error('[error] lỗi hệ thống:', err.message || err);
 
-  const statusCode = err.statusCode || 500;
-  const message = err.message || 'Đã xảy ra lỗi máy chủ nội bộ. Vui lòng thử lại sau.';
+  let statusCode = err.statusCode || 500;
+  let message = err.message || 'Đã xảy ra lỗi máy chủ nội bộ. Vui lòng thử lại sau.';
+
+  if (err.code === 'LIMIT_FILE_SIZE') {
+    statusCode = 400;
+    message = 'File vượt quá dung lượng tối đa 5 MB.';
+  } else if (err.name === 'MulterError') {
+    statusCode = 400;
+  }
 
   const body = {
     success: false,

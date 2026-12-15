@@ -1,4 +1,5 @@
 const assert = require('assert');
+const ExcelJS = require('exceljs');
 const { seed } = require('../src/seeders/seedData');
 const authService = require('../src/services/authService');
 const surveyService = require('../src/services/surveyService');
@@ -6,6 +7,7 @@ const questionService = require('../src/services/questionService');
 const responseService = require('../src/services/responseService');
 const analyticsService = require('../src/services/analyticsService');
 const userService = require('../src/services/userService');
+const studentImportService = require('../src/services/studentImportService');
 const emailReminderService = require('../src/services/emailReminderService');
 const { generateSurveyExcel } = require('../src/utils/excelGenerator');
 const { generateSurveyPdf } = require('../src/utils/pdfGenerator');
@@ -430,6 +432,44 @@ async function runTests() {
   const auditLogs = await userService.getAuditLogs();
   assert(auditLogs.length > 0, 'Phải ghi nhận được nhật ký hoạt động hệ thống');
   console.log(`  - Quản lý người dùng và Audit Log (${auditLogs.length} sự kiện) hoạt động tốt`);
+
+  // 8.4 Kiểm tra Import danh sách sinh viên từ Excel
+  const templateWb = await studentImportService.generateTemplateWorkbook();
+  assert.strictEqual(templateWb.worksheets.length, 2, 'File mẫu phải có 2 sheet');
+
+  const importWb = new ExcelJS.Workbook();
+  const importSheet = importWb.addWorksheet('Danh sách');
+  importSheet.addRow(['MSSV', 'Họ tên', 'Email', 'Lớp', 'Khóa', 'Khoa', 'Trạng thái']);
+  importSheet.addRow(['2312888', 'Nguyễn Minh Trí', '2312888@dlu.edu.vn', 'CTK47', '47', 'CNTT', 'Đang học']);
+  importSheet.addRow(['2111234', 'Trần Văn An (Cập nhật)', '2111234@dlu.edu.vn', 'CTK45', 'K45', 'CNTT', 'Đang học']);
+  importSheet.addRow(['2312889', 'Sai Email', 'sai@gmail.com', 'CTK47', 'K47', 'CNTT', 'Đang học']);
+  importSheet.addRow(['2312890', 'Trùng 1', 'trung1@dlu.edu.vn', 'CTK47', 'K47', 'CNTT', 'Đang học']);
+  importSheet.addRow(['2312890', 'Trùng 2', 'trung2@dlu.edu.vn', 'CTK47', 'K47', 'CNTT', 'Đang học']);
+  importSheet.addRow(['2399999', 'Trùng Email Cán Bộ', 'canbo.cntt@dlu.edu.vn', 'CTK47', 'K47', 'CNTT', 'Đang học']);
+
+  const importBuffer = await importWb.xlsx.writeBuffer();
+  const previewRes = await studentImportService.previewImport(importBuffer);
+  assert.strictEqual(previewRes.summary.create, 1, 'Phải có 1 dòng CREATE');
+  assert.strictEqual(previewRes.summary.update, 1, 'Phải có 1 dòng UPDATE');
+  assert.strictEqual(previewRes.summary.error, 4, 'Phải phát hiện 4 dòng lỗi (gmail, 2 dòng trùng MSSV, email STAFF)');
+  assert.strictEqual(previewRes.rows[0].data.academic_year, 'K47', 'Khóa "47" phải được chuẩn hóa thành "K47"');
+  assert(previewRes.rows[5].errors.some(e => e.includes('Cán bộ')), 'Dòng email của STAFF phải bị báo lỗi');
+
+  const commitRes = await studentImportService.commitImport(previewRes.previewId, adminAuth.user);
+  assert.strictEqual(commitRes.created, 1);
+  assert.strictEqual(commitRes.updated, 1);
+  assert.strictEqual(commitRes.skipped_errors, 4);
+
+  const importedStudent = db.get("SELECT * FROM users WHERE student_code = '2312888'");
+  assert(importedStudent && importedStudent.role === 'STUDENT' && importedStudent.profile_source === 'IMPORT');
+  const updatedAn = db.get("SELECT * FROM users WHERE student_code = '2111234'");
+  assert.strictEqual(updatedAn.full_name, 'Trần Văn An (Cập nhật)');
+  const staffUnchanged = db.get("SELECT role FROM users WHERE email = 'canbo.cntt@dlu.edu.vn'");
+  assert.strictEqual(staffUnchanged.role, 'STAFF', 'Import không bao giờ được đổi role STAFF');
+
+  const rosterPage = await studentImportService.listStudents({ q: '2312888', enrollment_status: 'STUDYING' });
+  assert.strictEqual(rosterPage.items.length, 1);
+  console.log('  - Import danh sách sinh viên (preview, commit, chuẩn hóa, chặn lỗi) hoạt động chính xác');
   console.log('✅ Module 6 PASS!\n');
 
   // 8. Test Automatic & Manual Email Reminder System

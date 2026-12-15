@@ -262,6 +262,17 @@ export default function Navbar() {
                 {user.role === 'ADMIN' && (
                   <>
                     <Link
+                      to="/admin/students"
+                      className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg transition ${
+                        isActive('/admin/students')
+                          ? 'bg-dlu-dark text-dlu-accent shadow font-black border border-dlu-accent/40'
+                          : 'text-slate-100 hover:bg-white/10 hover:text-white'
+                      }`}
+                    >
+                      <ClipboardList className="w-4 h-4 text-dlu-accent" />
+                      Danh sách sinh viên
+                    </Link>
+                    <Link
                       to="/admin/users"
                       className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg transition ${
                         isActive('/admin/users')
@@ -430,6 +441,14 @@ export default function Navbar() {
 
             {user.role === 'ADMIN' && (
               <>
+                <Link
+                  to="/admin/students"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="flex items-center gap-2 px-3 py-2 rounded-lg text-white hover:bg-white/10"
+                >
+                  <ClipboardList className="w-4 h-4 text-dlu-accent" />
+                  Danh sách sinh viên
+                </Link>
                 <Link
                   to="/admin/users"
                   onClick={() => setIsMobileMenuOpen(false)}

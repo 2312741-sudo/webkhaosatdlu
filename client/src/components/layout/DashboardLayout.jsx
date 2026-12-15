@@ -20,6 +20,7 @@ export default function DashboardLayout({ children, title, subtitle, actionButto
     if (path === '/staff/surveys' && location.pathname === '/staff/surveys') return true;
     if (path === '/staff/surveys/create' && location.pathname === '/staff/surveys/create') return true;
     if (path === '/analytics/history' && location.pathname.startsWith('/analytics')) return true;
+    if (path === '/admin/students' && location.pathname === '/admin/students') return true;
     if (path === '/admin/users' && location.pathname === '/admin/users') return true;
     if (path === '/admin/audit-logs' && location.pathname === '/admin/audit-logs') return true;
     return false;
@@ -101,6 +102,21 @@ export default function DashboardLayout({ children, title, subtitle, actionButto
                 <div className="pt-4 px-3 py-1 text-[10px] uppercase text-dlu-accent tracking-wider font-extrabold">
                   Quản trị Hệ thống
                 </div>
+
+                <Link
+                  to="/admin/students"
+                  className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl transition ${
+                    isLinkActive('/admin/students')
+                      ? 'bg-dlu-accent text-dlu-dark shadow font-black'
+                      : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <ClipboardList className="w-4 h-4" />
+                    <span>Danh sách sinh viên</span>
+                  </div>
+                  <ChevronRight className="w-3.5 h-3.5 opacity-60" />
+                </Link>
 
                 <Link
                   to="/admin/users"
