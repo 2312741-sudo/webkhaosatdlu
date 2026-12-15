@@ -19,6 +19,7 @@ import SurveyHistoryPage from './pages/analytics/SurveyHistoryPage';
 import UserManagementPage from './pages/admin/UserManagementPage';
 import StudentRosterPage from './pages/admin/StudentRosterPage';
 import AuditLogPage from './pages/admin/AuditLogPage';
+import SystemStatusPage from './pages/admin/SystemStatusPage';
 
 function HomeRedirect() {
   const { user, isAuthenticated, loading } = useAuth();
@@ -151,6 +152,14 @@ export default function App() {
             element={
               <ProtectedRoute allowedRoles={['ADMIN']}>
                 <AuditLogPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/system"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <SystemStatusPage />
               </ProtectedRoute>
             }
           />

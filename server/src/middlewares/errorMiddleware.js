@@ -1,3 +1,5 @@
+const alertService = require('../services/alertService');
+
 /**
  * Middleware xử lý lỗi tập trung cho toàn bộ ứng dụng Express
  */
@@ -12,6 +14,22 @@ function errorHandler(err, req, res, next) {
     message = 'File vượt quá dung lượng tối đa 5 MB.';
   } else if (err.name === 'MulterError') {
     statusCode = 400;
+  }
+
+  if (statusCode >= 500) {
+    const detail = JSON.stringify({
+      method: req.method,
+      route: req.originalUrl || req.path,
+      userId: req.user?.id || null,
+      statusCode,
+      stack: err.stack || ''
+    });
+    alertService.recordSystemError('API', message, detail);
+    alertService.notify(
+      `API_5XX_${req.method}_${req.path}`,
+      `Lỗi máy chủ ${statusCode}: ${req.method} ${req.path}`,
+      message
+    ).catch(() => {});
   }
 
   const body = {

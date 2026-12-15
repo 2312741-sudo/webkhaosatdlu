@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 require('dotenv').config();
 
+const db = require('./config/db');
 const { initSchema } = require('./models/schema');
 const { errorHandler } = require('./middlewares/errorMiddleware');
 
@@ -14,7 +15,11 @@ const reportRoutes = require('./routes/reportRoutes');
 const userRoutes = require('./routes/userRoutes');
 const studentRoutes = require('./routes/studentRoutes');
 const reminderRoutes = require('./routes/reminderRoutes');
+const systemRoutes = require('./routes/systemRoutes');
 const emailReminderService = require('./services/emailReminderService');
+const alertService = require('./services/alertService');
+
+const SERVER_BOOT_TIME = Date.now();
 
 // Kiểm tra cấu hình JWT_SECRET ngay khi khởi động (dừng server ở production nếu thiếu)
 require('./config/jwt');
@@ -86,12 +91,50 @@ app.options('*', cors(corsOptions));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
-// Health Check
+// Health Check công khai (không trả thông tin nhạy cảm)
 app.get('/api/health', (req, res) => {
-  res.json({
-    status: 'OK',
-    message: 'DLU Student Satisfaction Survey API is running smoothly.',
-    timestamp: new Date().toISOString()
+  let dbOk = true;
+  try {
+    db.get('SELECT 1 as ok');
+  } catch (_) {
+    dbOk = false;
+  }
+
+  const mailProvider = emailReminderService.getMailProviderConfig().provider;
+  let lastScan = null;
+  let schedulerLate = false;
+
+  if (dbOk) {
+    try {
+      const latest = db.get(
+        `SELECT finished_at, status FROM job_runs WHERE job_name = 'REMINDER_SCAN' ORDER BY id DESC LIMIT 1`
+      );
+      if (latest) {
+        lastScan = { finished_at: latest.finished_at, status: latest.status };
+      }
+
+      const latestSuccess = db.get(
+        `SELECT finished_at FROM job_runs WHERE job_name = 'REMINDER_SCAN' AND status = 'SUCCESS' ORDER BY id DESC LIMIT 1`
+      );
+      const fortyFiveMinMs = 45 * 60 * 1000;
+      if (latestSuccess && latestSuccess.finished_at) {
+        const diffMs = Date.now() - new Date(latestSuccess.finished_at).getTime();
+        schedulerLate = diffMs > fortyFiveMinMs;
+      } else {
+        schedulerLate = (Date.now() - SERVER_BOOT_TIME) > fortyFiveMinMs;
+      }
+    } catch (_) {
+      dbOk = false;
+    }
+  }
+
+  const isHealthy = dbOk && !schedulerLate;
+  res.status(isHealthy ? 200 : 503).json({
+    status: isHealthy ? 'ok' : 'degraded',
+    db: dbOk ? 'ok' : 'error',
+    mail_provider: mailProvider,
+    last_reminder_scan: lastScan,
+    scheduler_late: schedulerLate
   });
 });
 
@@ -104,6 +147,7 @@ app.use('/api/reports', reportRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/students', studentRoutes);
 app.use('/api/reminders', reminderRoutes);
+app.use('/api/system', systemRoutes);
 
 // Central Error Handler
 app.use(errorHandler);
@@ -112,10 +156,30 @@ app.use(errorHandler);
 initSchema();
 
 if (require.main === module) {
+  process.on('unhandledRejection', (reason) => {
+    const msg = reason instanceof Error ? reason.message : String(reason || 'Unhandled rejection');
+    const detail = reason instanceof Error ? reason.stack : String(reason);
+    alertService.recordSystemError('PROCESS', msg, detail);
+    alertService.notify('PROCESS_UNHANDLED_REJECTION', 'Lỗi unhandledRejection trên máy chủ DLU', msg).catch(() => {});
+  });
+
+  process.on('uncaughtException', (err) => {
+    const msg = err?.message || 'Uncaught exception';
+    alertService.recordSystemError('PROCESS', msg, err?.stack || msg);
+    alertService.notify('PROCESS_UNCAUGHT_EXCEPTION', 'Lỗi uncaughtException trên máy chủ DLU', msg).catch(() => {});
+  });
+
   app.listen(PORT, () => {
-    console.log(`🚀 Server DLU Survey API đang chạy tại: http://localhost:${PORT}`);
-    console.log(`📚 Sẵn sàng phục vụ các Module 1 -> Module 6.`);
+    console.log(`[server] đang chạy tại http://localhost:${PORT}`);
     emailReminderService.startScheduler();
+
+    if (process.env.NODE_ENV === 'production' && emailReminderService.getMailProviderConfig().provider === 'SIMULATED') {
+      alertService.notify(
+        'PROD_SIMULATED_MAIL',
+        'Cảnh báo cấu hình email ở môi trường production',
+        'Máy chủ production đang chạy ở chế độ gửi email mô phỏng (SIMULATED). Cần kiểm tra BREVO_API_KEY / RESEND_API_KEY / SMTP.'
+      ).catch(() => {});
+    }
   });
 }
 

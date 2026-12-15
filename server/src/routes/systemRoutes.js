@@ -1,0 +1,77 @@
+const express = require('express');
+const db = require('../config/db');
+const emailReminderService = require('../services/emailReminderService');
+const alertService = require('../services/alertService');
+const { authenticateToken, authorizeRoles } = require('../middlewares/authMiddleware');
+
+const router = express.Router();
+
+router.use(authenticateToken);
+router.use(authorizeRoles('ADMIN'));
+
+router.get('/status', (req, res, next) => {
+  try {
+    const providerConfig = emailReminderService.getMailProviderConfig();
+    const jobRuns = db.query(`
+      SELECT id, job_name, started_at, finished_at, status,
+             surveys_checked, emails_sent, emails_failed, error_message
+      FROM job_runs
+      ORDER BY id DESC
+      LIMIT 20
+    `);
+
+    const systemErrors = db.query(`
+      SELECT id, source, message, detail, created_at
+      FROM system_errors
+      ORDER BY id DESC
+      LIMIT 50
+    `);
+
+    res.status(200).json({
+      success: true,
+      data: {
+        mail_provider: providerConfig.provider,
+        mail_provider_label: providerConfig.label,
+        last_scan: jobRuns[0] || null,
+        next_run_at: emailReminderService.nextRunAt || null,
+        alert_configured: {
+          email: alertService.getAlertEmails().length > 0,
+          webhook: Boolean((process.env.ALERT_WEBHOOK_URL || '').trim())
+        },
+        job_runs: jobRuns,
+        system_errors: systemErrors
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/test-alert', async (req, res, next) => {
+  try {
+    const result = await alertService.notify(
+      `TEST_ALERT_${Date.now()}`,
+      'Cảnh báo thử nghiệm hệ thống khảo sát DLU',
+      `Quản trị viên ${req.user?.fullName || 'Admin'} đã gửi cảnh báo thử từ trang Tình trạng hệ thống.`,
+      { bypassThrottle: true }
+    );
+
+    const hasTarget = alertService.getAlertEmails().length > 0 || Boolean((process.env.ALERT_WEBHOOK_URL || '').trim());
+    const message = hasTarget
+      ? `Đã gửi cảnh báo thử (${result.emailCount} email, webhook: ${result.webhookSent ? 'đã gửi' : 'chưa cấu hình hoặc lỗi'}).`
+      : 'Chưa cấu hình ALERT_EMAILS hoặc ALERT_WEBHOOK_URL trên máy chủ.';
+
+    res.status(200).json({
+      success: true,
+      message,
+      data: {
+        ...result,
+        has_target: hasTarget
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+module.exports = router;

@@ -21,7 +21,8 @@ import {
   LayoutDashboard,
   Home,
   Repeat,
-  Eye
+  Eye,
+  Activity
 } from 'lucide-react';
 
 export default function Navbar() {
@@ -294,6 +295,17 @@ export default function Navbar() {
                       <ShieldCheck className="w-4 h-4 text-dlu-accent" />
                       Nhật ký Hệ thống
                     </Link>
+                    <Link
+                      to="/admin/system"
+                      className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg transition ${
+                        isActive('/admin/system')
+                          ? 'bg-dlu-dark text-dlu-accent shadow font-black border border-dlu-accent/40'
+                          : 'text-slate-100 hover:bg-white/10 hover:text-white'
+                      }`}
+                    >
+                      <Activity className="w-4 h-4 text-dlu-accent" />
+                      Tình trạng hệ thống
+                    </Link>
                   </>
                 )}
               </>
@@ -464,6 +476,14 @@ export default function Navbar() {
                 >
                   <ShieldCheck className="w-4 h-4 text-dlu-accent" />
                   Nhật ký Hệ thống
+                </Link>
+                <Link
+                  to="/admin/system"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="flex items-center gap-2 px-3 py-2 rounded-lg text-white hover:bg-white/10"
+                >
+                  <Activity className="w-4 h-4 text-dlu-accent" />
+                  Tình trạng hệ thống
                 </Link>
               </>
             )}

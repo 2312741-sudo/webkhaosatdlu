@@ -9,7 +9,8 @@ import {
   ShieldCheck, 
   GraduationCap,
   ChevronRight,
-  LayoutDashboard
+  LayoutDashboard,
+  Activity
 } from 'lucide-react';
 
 export default function DashboardLayout({ children, title, subtitle, actionButton }) {
@@ -23,6 +24,7 @@ export default function DashboardLayout({ children, title, subtitle, actionButto
     if (path === '/admin/students' && location.pathname === '/admin/students') return true;
     if (path === '/admin/users' && location.pathname === '/admin/users') return true;
     if (path === '/admin/audit-logs' && location.pathname === '/admin/audit-logs') return true;
+    if (path === '/admin/system' && location.pathname === '/admin/system') return true;
     return false;
   };
 
@@ -144,6 +146,21 @@ export default function DashboardLayout({ children, title, subtitle, actionButto
                   <div className="flex items-center gap-2.5">
                     <ShieldCheck className="w-4 h-4" />
                     <span>Nhật ký Hệ thống</span>
+                  </div>
+                  <ChevronRight className="w-3.5 h-3.5 opacity-60" />
+                </Link>
+
+                <Link
+                  to="/admin/system"
+                  className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl transition ${
+                    isLinkActive('/admin/system')
+                      ? 'bg-dlu-accent text-dlu-dark shadow font-black'
+                      : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Activity className="w-4 h-4" />
+                    <span>Tình trạng hệ thống</span>
                   </div>
                   <ChevronRight className="w-3.5 h-3.5 opacity-60" />
                 </Link>

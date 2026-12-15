@@ -9,6 +9,8 @@ const analyticsService = require('../src/services/analyticsService');
 const userService = require('../src/services/userService');
 const studentImportService = require('../src/services/studentImportService');
 const emailReminderService = require('../src/services/emailReminderService');
+const alertService = require('../src/services/alertService');
+const app = require('../src/server');
 const { generateSurveyExcel } = require('../src/utils/excelGenerator');
 const { generateSurveyPdf } = require('../src/utils/pdfGenerator');
 const db = require('../src/config/db');
@@ -635,6 +637,72 @@ async function runTests() {
 
   console.log('  - Nhắc hạn theo mốc (20h -> mốc 24h), xem trước email, bảo lưu & tắt nhắc tự động hoạt động chính xác');
   console.log('✅ Module 7 PASS!\n');
+
+  // 9. Test Background Monitoring, Alert Throttling & /api/health
+  console.log('👉 Kiểm tra Module 8: Giám sát lỗi chạy ngầm, Cảnh báo & /api/health...');
+  alertService.resetThrottle();
+
+  const failingSurvey = await surveyService.createSurvey({
+    title: 'Khảo sát test lỗi mail',
+    status: 'PUBLISHED',
+    end_time: in20Hours,
+    reminder_enabled: 1,
+    reminder_offsets: '72,24,3',
+    targets: [{ target_type: 'ALL', target_value: 'ALL' }]
+  }, staffAuth.user);
+
+  const originalDispatch = emailReminderService.dispatchEmail.bind(emailReminderService);
+  const originalAlertNotify = alertService.notify.bind(alertService);
+  let realAlertCalls = 0;
+  alertService.notify = async (key, subject, text, opts) => {
+    const res = await originalAlertNotify(key, subject, text, opts);
+    if (res.sent && !res.throttled) realAlertCalls++;
+    return res;
+  };
+  emailReminderService.dispatchEmail = async () => {
+    throw new Error('SMTP connection timeout');
+  };
+
+  await emailReminderService.scanAndSendAutoReminders();
+  const partialRun = db.get('SELECT * FROM job_runs ORDER BY id DESC LIMIT 1');
+  assert.strictEqual(partialRun.status, 'PARTIAL', 'Khi gửi email lỗi phải ghi job_runs.status = PARTIAL');
+  assert(partialRun.emails_failed > 0, 'Phải đếm đúng emails_failed');
+  const failedReminderRow = db.get('SELECT * FROM email_reminders WHERE survey_id = ? AND status = ? LIMIT 1', [failingSurvey.id, 'FAILED']);
+  assert(failedReminderRow, 'Phải có bản ghi FAILED trong email_reminders');
+  assert.strictEqual(realAlertCalls, 1, 'alertService.notify phải được gọi thực 1 lần khi quét PARTIAL');
+
+  const throttledRes = await alertService.notify('REMINDER_SCAN_PARTIAL', 'Lặp lại', 'Thử gọi lại trong 30 phút');
+  assert.strictEqual(throttledRes.throttled, true, 'Gọi lại cùng key trong 30 phút phải bị throttle');
+  assert.strictEqual(realAlertCalls, 1, 'Không gửi thêm cảnh báo trong 30 phút');
+
+  emailReminderService.dispatchEmail = originalDispatch;
+  alertService.notify = originalAlertNotify;
+  await surveyService.updateSurvey(failingSurvey.id, { reminder_enabled: 0 }, staffAuth.user);
+
+  await emailReminderService.scanAndSendAutoReminders();
+  const okRun = db.get('SELECT * FROM job_runs ORDER BY id DESC LIMIT 1');
+  assert.strictEqual(okRun.status, 'SUCCESS');
+
+  const httpServer = await new Promise((resolve) => {
+    const srv = app.listen(0, '127.0.0.1', () => resolve(srv));
+  });
+  try {
+    const { port } = httpServer.address();
+    const healthRes = await fetch(`http://127.0.0.1:${port}/api/health`);
+    assert.strictEqual(healthRes.status, 200, 'GET /api/health phải trả HTTP 200 sau lượt quét SUCCESS');
+    const healthJson = await healthRes.json();
+    assert.strictEqual(healthJson.status, 'ok');
+    assert.strictEqual(healthJson.db, 'ok');
+    assert.strictEqual(healthJson.scheduler_late, false);
+    assert.strictEqual(healthJson.last_reminder_scan.status, 'SUCCESS');
+    const rawHealth = JSON.stringify(healthJson);
+    assert(!rawHealth.includes('@dlu.edu.vn'), '/api/health không được lộ email người dùng');
+  } finally {
+    await new Promise((resolve) => httpServer.close(resolve));
+  }
+
+  console.log('  - Ghi nhận PARTIAL, throttle cảnh báo 30 phút và GET /api/health trả status ok chính xác');
+  console.log('✅ Module 8 PASS!\n');
 
   console.log('🎉 TẤT CẢ CÁC MODULE BACKEND ĐÃ ĐẠT 100% KIỂM THỬ THÀNH CÔNG!');
 }

@@ -4,6 +4,7 @@ const db = require('../config/db');
 const responseService = require('./responseService');
 const { logAction } = require('../utils/auditLogger');
 const mailTransport = require('../utils/mailTransport');
+const alertService = require('./alertService');
 
 const DEFAULT_SCAN_INTERVAL_MS = 15 * 60 * 1000;
 
@@ -549,51 +550,91 @@ class EmailReminderService {
    * Quét tự động tất cả khảo sát PUBLISHED có reminder_enabled = 1 và gửi đúng mốc đang tới hạn
    */
   async scanAndSendAutoReminders() {
-    const publishedSurveys = db.query(`
-      SELECT id, title, end_time, status,
-             COALESCE(reminder_enabled, 1) as reminder_enabled,
-             COALESCE(reminder_offsets, '72,24,3') as reminder_offsets
-      FROM surveys
-      WHERE status = 'PUBLISHED' AND COALESCE(reminder_enabled, 1) = 1 AND end_time IS NOT NULL
-    `);
+    const startedAt = new Date().toISOString();
+    const jobInsert = db.run(`
+      INSERT INTO job_runs (job_name, started_at, status, surveys_checked, emails_sent, emails_failed)
+      VALUES ('REMINDER_SCAN', ?, 'RUNNING', 0, 0, 0)
+    `, [startedAt]);
+    const jobRunId = jobInsert.lastInsertRowid;
 
-    const nowMs = Date.now();
-    const details = [];
-    let expiringCount = 0;
+    let scannedSurveysCount = 0;
     let totalEmailsSent = 0;
     let totalFailed = 0;
     let firstError = null;
 
-    for (const survey of publishedSurveys) {
-      const offsets = this.parseReminderOffsets(survey.reminder_offsets);
-      const dueOffset = this.getDueMilestone(survey.end_time, offsets, nowMs);
-      if (dueOffset === null) continue;
+    try {
+      const publishedSurveys = db.query(`
+        SELECT id, title, end_time, status,
+               COALESCE(reminder_enabled, 1) as reminder_enabled,
+               COALESCE(reminder_offsets, '72,24,3') as reminder_offsets
+        FROM surveys
+        WHERE status = 'PUBLISHED' AND COALESCE(reminder_enabled, 1) = 1 AND end_time IS NOT NULL
+      `);
 
-      expiringCount++;
-      const res = await this.sendSurveyReminders(survey.id, {
-        triggerType: 'AUTO_CRON',
-        force: false,
-        actorUserId: null,
-        offsetHours: dueOffset
-      });
-      totalEmailsSent += res.sent_count;
-      totalFailed += res.failed_count;
-      if (!firstError && res.failed_count > 0) {
-        firstError = res.reminders.find((r) => r.status === 'FAILED')?.error_message || null;
+      scannedSurveysCount = publishedSurveys.length;
+      const nowMs = Date.now();
+      const details = [];
+      let expiringCount = 0;
+
+      for (const survey of publishedSurveys) {
+        const offsets = this.parseReminderOffsets(survey.reminder_offsets);
+        const dueOffset = this.getDueMilestone(survey.end_time, offsets, nowMs);
+        if (dueOffset === null) continue;
+
+        expiringCount++;
+        const res = await this.sendSurveyReminders(survey.id, {
+          triggerType: 'AUTO_CRON',
+          force: false,
+          actorUserId: null,
+          offsetHours: dueOffset
+        });
+        totalEmailsSent += res.sent_count;
+        totalFailed += res.failed_count;
+        if (!firstError && res.failed_count > 0) {
+          firstError = res.reminders.find((r) => r.status === 'FAILED')?.error_message || null;
+        }
+        details.push(res);
       }
-      details.push(res);
+
+      const jobStatus = totalFailed > 0 ? 'PARTIAL' : 'SUCCESS';
+      const finishedAt = new Date().toISOString();
+
+      db.run(`
+        UPDATE job_runs
+        SET finished_at = ?, status = ?, surveys_checked = ?, emails_sent = ?, emails_failed = ?, error_message = ?
+        WHERE id = ?
+      `, [finishedAt, jobStatus, scannedSurveysCount, totalEmailsSent, totalFailed, firstError, jobRunId]);
+
+      if (totalFailed > 0) {
+        const errText = `${totalFailed} email gặp lỗi khi quét nhắc hạn. Lỗi đầu tiên: ${firstError || 'Không rõ'}`;
+        alertService.recordSystemError('MAIL', errText, firstError);
+        await alertService.notify('REMINDER_SCAN_PARTIAL', 'Cảnh báo lỗi gửi email nhắc hạn DLU', errText);
+      }
+
+      alertService.pruneMonitoringTables(500);
+      console.log(`[reminder] quét xong: ${scannedSurveysCount} phiếu, ${totalEmailsSent} email, ${totalFailed} lỗi`);
+
+      return {
+        job_run_id: jobRunId,
+        scanned_surveys: scannedSurveysCount,
+        expiring_surveys: expiringCount,
+        total_emails_sent: totalEmailsSent,
+        failed_count: totalFailed,
+        first_error: firstError,
+        details
+      };
+    } catch (err) {
+      const finishedAt = new Date().toISOString();
+      db.run(`
+        UPDATE job_runs
+        SET finished_at = ?, status = 'FAILED', surveys_checked = ?, emails_sent = ?, emails_failed = ?, error_message = ?
+        WHERE id = ?
+      `, [finishedAt, scannedSurveysCount, totalEmailsSent, totalFailed, err.message || 'Lỗi quét nhắc hạn', jobRunId]);
+
+      alertService.recordSystemError('SCHEDULER', err.message || 'Lỗi quét nhắc hạn tự động', err.stack || err.message);
+      await alertService.notify('REMINDER_SCAN_FAILED', 'Lỗi tác vụ quét nhắc hạn khảo sát DLU', err.message || 'Lỗi không xác định');
+      throw err;
     }
-
-    console.log(`[reminder] quét xong: ${publishedSurveys.length} phiếu, ${totalEmailsSent} email, ${totalFailed} lỗi`);
-
-    return {
-      scanned_surveys: publishedSurveys.length,
-      expiring_surveys: expiringCount,
-      total_emails_sent: totalEmailsSent,
-      failed_count: totalFailed,
-      first_error: firstError,
-      details
-    };
   }
 
   /**
