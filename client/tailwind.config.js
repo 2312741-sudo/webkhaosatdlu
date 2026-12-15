@@ -7,6 +7,45 @@ export default {
   theme: {
     extend: {
       colors: {
+        brand: {
+          50: '#F0F7F4',
+          100: '#E3EFEA',
+          600: '#236350',
+          700: '#1B4D3E',
+          800: '#123A2D',
+        },
+        surface: {
+          page: '#FFFFFF',
+          subtle: '#F6F7F6',
+          hover: '#EEF0EF',
+        },
+        ink: {
+          primary: '#181D1B',
+          secondary: '#4B5551',
+          muted: '#646F6A',
+        },
+        line: {
+          default: '#E1E5E3',
+          strong: '#C7CFCC',
+        },
+        success: {
+          50: '#ECFDF3',
+          200: '#BBF7D0',
+          700: '#166534',
+        },
+        warn: {
+          50: '#FFF7ED',
+          200: '#FED7AA',
+          600: '#B45309',
+          700: '#9A3412',
+        },
+        danger: {
+          50: '#FEF2F2',
+          200: '#FECACA',
+          600: '#DC2626',
+          700: '#B91C1C',
+        },
+        // Tạm giữ bộ màu dlu cũ trong lúc làm nghiệp vụ (Giai đoạn 2-7); sẽ gỡ ở Giai đoạn 9.
         dlu: {
           // Tông màu chính: Xanh lá đậm (rêu) thương hiệu DLU
           primary: '#1B4D3E',      // Xanh lá đậm / Rêu chính
@@ -30,8 +69,15 @@ export default {
           sidebar: '#143D31',
         }
       },
+      borderRadius: {
+        control: '6px',
+        panel: '8px',
+      },
+      boxShadow: {
+        overlay: '0 8px 24px rgba(24, 29, 27, 0.08)',
+      },
       fontFamily: {
-        sans: ['"Be Vietnam Pro"', 'Roboto', 'Noto Sans', 'system-ui', 'sans-serif'],
+        sans: ['"Be Vietnam Pro"', 'system-ui', 'sans-serif'],
       }
     },
   },
