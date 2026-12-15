@@ -4,11 +4,13 @@ const db = require('../config/db');
 const { initSchema } = require('../models/schema');
 
 function seed() {
-  console.log('🌱 Starting database seeding with authentic DLU data...');
+  console.log('[seed] bắt đầu khởi tạo dữ liệu mẫu DLU...');
   initSchema();
 
-  // Reset data for clean seed
+  // Xóa dữ liệu cũ để khởi tạo lại sạch sẽ
   db.exec(`
+    DELETE FROM system_errors;
+    DELETE FROM job_runs;
     DELETE FROM email_reminders;
     DELETE FROM audit_logs;
     DELETE FROM answers;
@@ -34,39 +36,48 @@ function seed() {
   const staffHash = bcrypt.hashSync('canbo123', 10);
 
   const insertUser = db.db.prepare(`
-    INSERT INTO users (id, student_code, email, password_hash, full_name, role, faculty_id, class_name, academic_year, is_active)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+    INSERT INTO users (
+      id, student_code, email, password_hash, full_name, role, faculty_id,
+      class_name, academic_year, is_active, enrollment_status, profile_source, imported_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
   `);
 
-  // Admin
-  insertUser.run(1, null, 'admin@dlu.edu.vn', adminHash, 'Quản trị viên Hệ thống DLU', 'ADMIN', null, null, null);
+  // Admin & Staff
+  insertUser.run(1, null, 'admin@dlu.edu.vn', adminHash, 'Quản trị viên Hệ thống DLU', 'ADMIN', null, null, null, 'STUDYING', 'MANUAL', null);
+  insertUser.run(2, null, 'canbo.cntt@dlu.edu.vn', staffHash, 'ThS. Nguyễn Văn Hải (Trợ lý Đào tạo CNTT)', 'STAFF', 1, null, null, 'STUDYING', 'MANUAL', null);
+  insertUser.run(3, null, 'canbo.dbcl@dlu.edu.vn', staffHash, 'Trần Thị Thu Hà (Phòng Đảm bảo Chất lượng)', 'STAFF', null, null, null, 'STUDYING', 'MANUAL', null);
 
-  // Staff (Cán bộ)
-  insertUser.run(2, null, 'canbo.cntt@dlu.edu.vn', staffHash, 'ThS. Nguyễn Văn Hải (Trợ lý Đào tạo CNTT)', 'STAFF', 1, null, null);
-  insertUser.run(3, null, 'canbo.dbcl@dlu.edu.vn', staffHash, 'Trần Thị Thu Hà (Phòng Đảm bảo Chất lượng)', 'STAFF', null, null, null);
+  const nowIso = new Date().toISOString();
 
-  // Students K45 (Năm 4 - Nhập học 2021)
-  insertUser.run(4, '2111234', '2111234@dlu.edu.vn', passwordHash, 'Trần Văn An', 'STUDENT', 1, 'CTK45', 'K45');
-  insertUser.run(5, '2111235', '2111235@dlu.edu.vn', passwordHash, 'Lê Thị Bích', 'STUDENT', 1, 'CTK45', 'K45');
-  insertUser.run(6, '2111240', '2111240@dlu.edu.vn', passwordHash, 'Nguyễn Hoàng Long', 'STUDENT', 1, 'CTK45', 'K45');
+  // Students K45
+  insertUser.run(4, '2111234', '2111234@dlu.edu.vn', passwordHash, 'Trần Văn An', 'STUDENT', 1, 'CTK45', 'K45', 'STUDYING', 'IMPORT', nowIso);
+  insertUser.run(5, '2111235', '2111235@dlu.edu.vn', passwordHash, 'Lê Thị Bích', 'STUDENT', 1, 'CTK45', 'K45', 'STUDYING', 'IMPORT', nowIso);
+  insertUser.run(6, '2111240', '2111240@dlu.edu.vn', passwordHash, 'Nguyễn Hoàng Long', 'STUDENT', 1, 'CTK45', 'K45', 'STUDYING', 'IMPORT', nowIso);
 
-  // Students K46 (Năm 3 - Nhập học 2022)
-  insertUser.run(7, '2211236', '2211236@dlu.edu.vn', passwordHash, 'Phạm Minh Cường', 'STUDENT', 1, 'CTK46', 'K46');
-  insertUser.run(8, '2211237', '2211237@dlu.edu.vn', passwordHash, 'Hoàng Thị Dung', 'STUDENT', 1, 'CTK46', 'K46');
-  insertUser.run(9, '2211250', '2211250@dlu.edu.vn', passwordHash, 'Trần Đức Trọng', 'STUDENT', 1, 'CTK46', 'K46');
+  // Students K46
+  insertUser.run(7, '2211236', '2211236@dlu.edu.vn', passwordHash, 'Phạm Minh Cường', 'STUDENT', 1, 'CTK46', 'K46', 'STUDYING', 'IMPORT', nowIso);
+  insertUser.run(8, '2211237', '2211237@dlu.edu.vn', passwordHash, 'Hoàng Thị Dung', 'STUDENT', 1, 'CTK46', 'K46', 'STUDYING', 'IMPORT', nowIso);
+  insertUser.run(9, '2211250', '2211250@dlu.edu.vn', passwordHash, 'Trần Đức Trọng', 'STUDENT', 1, 'CTK46', 'K46', 'STUDYING', 'IMPORT', nowIso);
 
-  // Students K47 (Năm 2 - Nhập học 2023)
-  insertUser.run(10, '2311238', '2311238@dlu.edu.vn', passwordHash, 'Đặng Quốc Hùng', 'STUDENT', 1, 'CTK47', 'K47');
-  insertUser.run(11, '2311239', '2311239@dlu.edu.vn', passwordHash, 'Vũ Mai Linh', 'STUDENT', 1, 'CTK47', 'K47');
-  insertUser.run(12, '2311260', '2311260@dlu.edu.vn', passwordHash, 'Bùi Ngọc Anh', 'STUDENT', 1, 'CTK47', 'K47');
+  // Students K47
+  insertUser.run(10, '2311238', '2311238@dlu.edu.vn', passwordHash, 'Đặng Quốc Hùng', 'STUDENT', 1, 'CTK47', 'K47', 'STUDYING', 'IMPORT', nowIso);
+  insertUser.run(11, '2311239', '2311239@dlu.edu.vn', passwordHash, 'Vũ Mai Linh', 'STUDENT', 1, 'CTK47', 'K47', 'STUDYING', 'IMPORT', nowIso);
+  insertUser.run(12, '2311260', '2311260@dlu.edu.vn', passwordHash, 'Bùi Ngọc Anh', 'STUDENT', 1, 'CTK47', 'K47', 'STUDYING', 'IMPORT', nowIso);
 
-  // Students K48 (Năm 1 - Nhập học 2024)
-  insertUser.run(13, '2411270', '2411270@dlu.edu.vn', passwordHash, 'Nguyễn Trọng Phúc', 'STUDENT', 1, 'CTK48', 'K48');
-  insertUser.run(14, '2411271', '2411271@dlu.edu.vn', passwordHash, 'Đỗ Phương Thảo', 'STUDENT', 1, 'CTK48', 'K48');
+  // Students K48
+  insertUser.run(13, '2411270', '2411270@dlu.edu.vn', passwordHash, 'Nguyễn Trọng Phúc', 'STUDENT', 1, 'CTK48', 'K48', 'STUDYING', 'IMPORT', nowIso);
+  insertUser.run(14, '2411271', '2411271@dlu.edu.vn', passwordHash, 'Đỗ Phương Thảo', 'STUDENT', 1, 'CTK48', 'K48', 'STUDYING', 'IMPORT', nowIso);
 
-  // Tài khoản Admin chính thức (đăng nhập bằng Google Workspace DLU & nhận thông báo mặc định)
+  // Tài khoản Admin chính thức (Google Workspace DLU & nhận thông báo mặc định)
   const bootstrapAdminHash = bcrypt.hashSync(crypto.randomBytes(24).toString('hex'), 10);
-  insertUser.run(15, '2312741', '2312741@dlu.edu.vn', bootstrapAdminHash, 'Nguyễn Thanh Tâm', 'ADMIN', 1, 'CTK47', 'K47');
+  insertUser.run(15, '2312741', '2312741@dlu.edu.vn', bootstrapAdminHash, 'Nguyễn Thanh Tâm', 'ADMIN', 1, 'CTK47', 'K47', 'STUDYING', 'MANUAL', null);
+
+  // Sinh viên bảo lưu (K46, trạng thái DEFERRED)
+  insertUser.run(16, '2211290', '2211290@dlu.edu.vn', passwordHash, 'Lê Quốc Bảo', 'STUDENT', 1, 'CTK46', 'K46', 'DEFERRED', 'IMPORT', nowIso);
+
+  // Sinh viên học lại (MSSV K46 nhưng đang sinh hoạt ở lớp CTK47, khóa K47)
+  insertUser.run(17, '2211291', '2211291@dlu.edu.vn', passwordHash, 'Phạm Thị Ngọc Hân', 'STUDENT', 1, 'CTK47', 'K47', 'STUDYING', 'IMPORT', nowIso);
 
   // 3. Seed Surveys
   const insertSurvey = db.db.prepare(`
@@ -234,23 +245,9 @@ function seed() {
   insertAudit.run(2, 'CREATE_SURVEY', 'SURVEY', '1', 'Tạo khảo sát chất lượng đào tạo HK1');
   insertAudit.run(2, 'PUBLISH_SURVEY', 'SURVEY', '1', 'Phát hành khảo sát chất lượng đào tạo HK1');
 
-  console.log('✅ Seed data successfully created:');
+  console.log('[seed] khởi tạo dữ liệu mẫu xong:');
   console.log(' - 4 Khoa / Phòng ban');
-  console.log(' - 15 Người dùng mẫu có đầy đủ Họ và Tên sinh viên các khóa:');
-  console.log('    + Admin SSO: 2312741@dlu.edu.vn (Google DLU) - Nguyễn Thanh Tâm');
-  console.log('    + Admin: admin@dlu.edu.vn (Pass: admin123) - Quản trị viên');
-  console.log('    + Cán bộ CNTT: canbo.cntt@dlu.edu.vn (Pass: canbo123) - ThS. Nguyễn Văn Hải');
-  console.log('    + Cán bộ ĐBCL: canbo.dbcl@dlu.edu.vn (Pass: canbo123) - Trần Thị Thu Hà');
-  console.log('    + Sinh viên K45: 2111234@dlu.edu.vn - Trần Văn An (Lớp CTK45)');
-  console.log('    + Sinh viên K45: 2111235@dlu.edu.vn - Lê Thị Bích (Lớp CTK45)');
-  console.log('    + Sinh viên K45: 2111240@dlu.edu.vn - Nguyễn Hoàng Long (Lớp CTK45)');
-  console.log('    + Sinh viên K46: 2211236@dlu.edu.vn - Phạm Minh Cường (Lớp CTK46)');
-  console.log('    + Sinh viên K46: 2211237@dlu.edu.vn - Hoàng Thị Dung (Lớp CTK46)');
-  console.log('    + Sinh viên K47: 2311238@dlu.edu.vn - Đặng Quốc Hùng (Lớp CTK47)');
-  console.log('    + Sinh viên K47: 2311239@dlu.edu.vn - Vũ Mai Linh (Lớp CTK47)');
-  console.log('    + Sinh viên K48: 2411270@dlu.edu.vn - Nguyễn Trọng Phúc (Lớp CTK48)');
-  console.log('    + Sinh viên K48: 2411271@dlu.edu.vn - Đỗ Phương Thảo (Lớp CTK48)');
-  console.log('    + Mật khẩu tất cả sinh viên: 123456');
+  console.log(' - 17 Người dùng mẫu (bao gồm 1 SV bảo lưu và 1 SV học lại CTK47)');
 }
 
 if (require.main === module) {

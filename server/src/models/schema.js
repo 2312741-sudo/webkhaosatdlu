@@ -1,5 +1,13 @@
 const db = require('../config/db');
 
+function ensureColumn(tableName, columnName, columnDef) {
+  const columns = db.query(`PRAGMA table_info(${tableName})`);
+  const exists = columns.some((col) => col.name === columnName);
+  if (!exists) {
+    db.exec(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${columnDef};`);
+  }
+}
+
 function initSchema() {
   const schemaSql = `
     -- 1. Bảng Khoa / Phòng ban
@@ -22,6 +30,9 @@ function initSchema() {
       class_name TEXT,
       academic_year TEXT,
       is_active INTEGER DEFAULT 1,
+      enrollment_status TEXT DEFAULT 'STUDYING',
+      imported_at DATETIME,
+      profile_source TEXT DEFAULT 'MANUAL',
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
@@ -37,6 +48,8 @@ function initSchema() {
       start_time DATETIME,
       end_time DATETIME,
       is_anonymous INTEGER DEFAULT 0,
+      reminder_enabled INTEGER DEFAULT 1,
+      reminder_offsets TEXT DEFAULT '72,24,3',
       access_token TEXT UNIQUE NOT NULL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -115,12 +128,37 @@ function initSchema() {
       subject TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'SENT' CHECK(status IN ('SENT', 'SIMULATED', 'FAILED')),
       trigger_type TEXT NOT NULL DEFAULT 'AUTO_CRON' CHECK(trigger_type IN ('AUTO_CRON', 'MANUAL_STAFF')),
+      offset_hours INTEGER,
+      attempt INTEGER DEFAULT 1,
+      sent_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
       preview_url TEXT,
       error_message TEXT,
       sent_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
-    -- Tạo Index tăng tốc truy vấn thống kê và tìm kiếm
+    -- 11. Bảng Lịch sử chạy tác vụ nền (Scheduler Job Runs)
+    CREATE TABLE IF NOT EXISTS job_runs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      job_name TEXT NOT NULL,
+      started_at DATETIME NOT NULL,
+      finished_at DATETIME,
+      status TEXT NOT NULL CHECK(status IN ('RUNNING', 'SUCCESS', 'PARTIAL', 'FAILED')),
+      surveys_checked INTEGER DEFAULT 0,
+      emails_sent INTEGER DEFAULT 0,
+      emails_failed INTEGER DEFAULT 0,
+      error_message TEXT
+    );
+
+    -- 12. Bảng Lỗi hệ thống (System Errors)
+    CREATE TABLE IF NOT EXISTS system_errors (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      source TEXT NOT NULL,
+      message TEXT NOT NULL,
+      detail TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    -- Index cho bảng mới và bảng hiện có
     CREATE INDEX IF NOT EXISTS idx_surveys_status ON surveys(status);
     CREATE INDEX IF NOT EXISTS idx_surveys_created_by ON surveys(created_by);
     CREATE INDEX IF NOT EXISTS idx_questions_survey ON questions(survey_id);
@@ -132,10 +170,25 @@ function initSchema() {
   `;
 
   db.exec(schemaSql);
-  try {
-    db.exec('ALTER TABLE survey_responses ADD COLUMN is_anonymous INTEGER DEFAULT 0;');
-  } catch (_) {}
-  console.log('✅ Database schema initialized successfully.');
+
+  // Migration idempotent cho các DB đã tạo trước đó
+  ensureColumn('survey_responses', 'is_anonymous', 'INTEGER DEFAULT 0');
+  ensureColumn('users', 'enrollment_status', "TEXT DEFAULT 'STUDYING'");
+  ensureColumn('users', 'imported_at', 'DATETIME');
+  ensureColumn('users', 'profile_source', "TEXT DEFAULT 'MANUAL'");
+  ensureColumn('surveys', 'reminder_enabled', 'INTEGER DEFAULT 1');
+  ensureColumn('surveys', 'reminder_offsets', "TEXT DEFAULT '72,24,3'");
+  ensureColumn('email_reminders', 'offset_hours', 'INTEGER');
+  ensureColumn('email_reminders', 'attempt', 'INTEGER DEFAULT 1');
+  ensureColumn('email_reminders', 'sent_by', 'INTEGER REFERENCES users(id) ON DELETE SET NULL');
+
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_users_enrollment_status ON users(enrollment_status);
+    CREATE INDEX IF NOT EXISTS idx_users_class_name ON users(class_name);
+    CREATE INDEX IF NOT EXISTS idx_reminders_survey_student_offset ON email_reminders(survey_id, student_id, offset_hours);
+  `);
+
+  console.log('[db] khởi tạo lược đồ thành công.');
 }
 
-module.exports = { initSchema };
+module.exports = { initSchema, ensureColumn };
