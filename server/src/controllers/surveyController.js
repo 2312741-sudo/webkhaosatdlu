@@ -22,7 +22,7 @@ class SurveyController {
   async createSurvey(req, res, next) {
     try {
       const survey = await surveyService.createSurvey(req.body, req.user);
-      res.status(201).json({ success: true, message: 'Tạo phiếu khảo sát thành công!', data: survey });
+      res.status(201).json({ success: true, message: 'Đã tạo phiếu khảo sát.', data: survey });
     } catch (error) {
       next(error);
     }
@@ -31,7 +31,7 @@ class SurveyController {
   async updateSurvey(req, res, next) {
     try {
       const survey = await surveyService.updateSurvey(Number(req.params.id), req.body, req.user);
-      res.status(200).json({ success: true, message: 'Cập nhật khảo sát thành công!', data: survey });
+      res.status(200).json({ success: true, message: 'Đã lưu khảo sát.', data: survey });
     } catch (error) {
       next(error);
     }
@@ -58,7 +58,7 @@ class SurveyController {
   async duplicateSurvey(req, res, next) {
     try {
       const survey = await surveyService.duplicateSurvey(Number(req.params.id), req.user);
-      res.status(201).json({ success: true, message: 'Nhân bản khảo sát thành công!', data: survey });
+      res.status(201).json({ success: true, message: 'Đã nhân bản khảo sát.', data: survey });
     } catch (error) {
       next(error);
     }

@@ -110,8 +110,8 @@ export default function LikertBarChart({ stats, questionText }) {
         <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide">
           Phân bố thang đo 1 – 5 sao
         </div>
-        <div className="flex items-center gap-1.5 px-3 py-1 bg-amber-50 border border-amber-200 rounded-full text-xs font-bold text-amber-900">
-          ⭐ Điểm trung bình: <span className="text-base text-dlu-primary font-black">{stats.average_score}</span> / 5.0
+        <div className="flex items-center gap-1.5 px-3 py-1 bg-amber-50 border border-amber-200 rounded-full text-xs font-bold text-amber-900 tabular-nums">
+          Điểm trung bình: <span className="text-base text-dlu-primary font-black">{String(stats.average_score || 0).replace('.', ',')}</span> / 5,0
         </div>
       </div>
       <div className="h-44 w-full">

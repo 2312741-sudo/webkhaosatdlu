@@ -457,70 +457,70 @@ export default function SurveyEditorPage() {
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={addTarget}
-                className="text-xs font-bold text-dlu-primary hover:text-dlu-royal bg-dlu-light px-3 py-1.5 rounded-lg transition"
-              >
-                + Thêm phạm vi
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              {formData.targets.map((t, idx) => (
-                <div key={idx} className="flex items-center gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-200">
-                  <select
-                    value={t.target_type}
-                    onChange={(e) => handleTargetChange(idx, 'target_type', e.target.value)}
-                    className="bg-white border border-slate-200 rounded-xl text-xs py-2 px-3 font-semibold text-slate-700"
-                  >
-                    <option value="ALL">Tất cả sinh viên (ALL)</option>
-                    <option value="FACULTY">Theo Khoa</option>
-                    <option value="CLASS">Theo Lớp (vd: CTK45)</option>
-                    <option value="ACADEMIC_YEAR">Theo Khóa (vd: K45)</option>
-                  </select>
-
-                  {t.target_type !== 'ALL' && (
-                    <input
-                      type="text"
-                      value={t.target_value}
-                      onChange={(e) => handleTargetChange(idx, 'target_value', e.target.value)}
-                      placeholder={
-                        t.target_type === 'FACULTY' ? 'Mã khoa (vd: CNTT)' :
-                        t.target_type === 'CLASS' ? 'Mã lớp (vd: CTK45)' : 'Khóa (vd: K45)'
-                      }
-                      className="flex-1 bg-white border border-slate-200 rounded-xl text-xs py-2 px-3 focus:outline-none focus:ring-2 focus:ring-dlu-royal font-medium"
-                    />
-                  )}
-
-                  {formData.targets.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => removeTarget(idx)}
-                      className="text-rose-500 hover:text-rose-700 text-xs font-bold px-2 py-1"
-                    >
-                      Xóa
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
+            <button
+              type="button"
+              onClick={addTarget}
+              className="text-xs font-bold text-dlu-primary hover:text-dlu-hover bg-dlu-light px-3 py-1.5 rounded-lg transition"
+            >
+              + Thêm phạm vi
+            </button>
           </div>
 
-          {/* Submit Buttons */}
-          <div className="pt-6 border-t border-slate-100 flex items-center justify-end gap-3">
-            <Link
-              to="/staff/surveys"
-              className="px-5 py-3 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50 transition"
-            >
-              Hủy bỏ
-            </Link>
+          <div className="space-y-3">
+            {formData.targets.map((t, idx) => (
+              <div key={idx} className="flex items-center gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-200">
+                <select
+                  value={t.target_type}
+                  onChange={(e) => handleTargetChange(idx, 'target_type', e.target.value)}
+                  className="bg-white border border-slate-200 rounded-xl text-xs py-2 px-3 font-semibold text-slate-700"
+                >
+                  <option value="ALL">Tất cả sinh viên (ALL)</option>
+                  <option value="FACULTY">Theo Khoa</option>
+                  <option value="CLASS">Theo Lớp (vd: CTK45)</option>
+                  <option value="ACADEMIC_YEAR">Theo Khóa (vd: K45)</option>
+                </select>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="flex items-center gap-2 px-6 py-3 rounded-xl bg-dlu-primary text-white text-xs font-bold hover:bg-dlu-royal shadow-lg hover:shadow-xl transition disabled:opacity-50"
-            >
+                {t.target_type !== 'ALL' && (
+                  <input
+                    type="text"
+                    value={t.target_value}
+                    onChange={(e) => handleTargetChange(idx, 'target_value', e.target.value)}
+                    placeholder={
+                      t.target_type === 'FACULTY' ? 'Mã khoa (vd: CNTT)' :
+                      t.target_type === 'CLASS' ? 'Mã lớp (vd: CTK45)' : 'Khóa (vd: K45)'
+                    }
+                    className="flex-1 bg-white border border-slate-200 rounded-xl text-xs py-2 px-3 focus:outline-none focus:ring-2 focus:ring-dlu-primary font-medium"
+                  />
+                )}
+
+                {formData.targets.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => removeTarget(idx)}
+                    className="text-rose-500 hover:text-rose-700 text-xs font-bold px-2 py-1"
+                  >
+                    Xóa
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Submit Buttons */}
+        <div className="pt-6 border-t border-slate-100 flex items-center justify-end gap-3">
+          <Link
+            to="/staff/surveys"
+            className="px-5 py-3 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50 transition"
+          >
+            Hủy bỏ
+          </Link>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="flex items-center gap-2 px-6 py-3 rounded-xl bg-dlu-primary text-white text-xs font-bold hover:bg-dlu-hover shadow-lg hover:shadow-xl transition disabled:opacity-50"
+          >
               {loading ? (
                 <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
               ) : (

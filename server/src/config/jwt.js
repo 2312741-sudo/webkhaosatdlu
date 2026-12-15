@@ -17,7 +17,7 @@ function resolveJwtSecret() {
     throw new Error('JWT_SECRET chưa được cấu hình hoặc quá ngắn (tối thiểu 32 ký tự). Không thể khởi động ở chế độ production.');
   }
 
-  console.warn('⚠️  JWT_SECRET chưa được cấu hình hoặc quá ngắn — dùng khóa ngẫu nhiên tạm thời cho môi trường phát triển.');
+  console.warn('[auth] JWT_SECRET chưa được cấu hình hoặc quá ngắn, dùng khóa tạm cho môi trường phát triển.');
   return crypto.randomBytes(48).toString('hex');
 }
 

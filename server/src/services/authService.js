@@ -525,7 +525,7 @@ class AuthService {
 
     logAction(userId, 'CHANGE_PASSWORD', 'USER', userId, 'Người dùng đã thay đổi mật khẩu');
 
-    return { message: 'Đổi mật khẩu thành công!' };
+    return { message: 'Đã đổi mật khẩu.' };
   }
 }
 

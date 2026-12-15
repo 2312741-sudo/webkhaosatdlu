@@ -340,7 +340,7 @@ class SurveyService {
     db.run('DELETE FROM surveys WHERE id = ?', [surveyId]);
     logAction(user.id, 'DELETE_SURVEY', 'SURVEY', surveyId, `Xóa khảo sát: ${survey.title}`);
 
-    return { message: 'Đã xóa khảo sát thành công!' };
+    return { message: 'Đã xóa khảo sát.' };
   }
 
   /**

@@ -22,7 +22,7 @@ class UserController {
   async createUser(req, res, next) {
     try {
       const user = await userService.createUser(req.body, req.user);
-      res.status(201).json({ success: true, message: 'Tạo tài khoản thành công!', data: user });
+      res.status(201).json({ success: true, message: 'Đã tạo tài khoản.', data: user });
     } catch (error) {
       next(error);
     }
@@ -31,7 +31,7 @@ class UserController {
   async updateUser(req, res, next) {
     try {
       const user = await userService.updateUser(Number(req.params.id), req.body, req.user);
-      res.status(200).json({ success: true, message: 'Cập nhật tài khoản thành công!', data: user });
+      res.status(200).json({ success: true, message: 'Đã cập nhật tài khoản.', data: user });
     } catch (error) {
       next(error);
     }

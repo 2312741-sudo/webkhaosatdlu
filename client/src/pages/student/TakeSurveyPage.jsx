@@ -9,9 +9,6 @@ import {
   Send, 
   Clock, 
   Building2, 
-  Sparkles, 
-  Star, 
-  ChevronRight,
   ShieldCheck,
   UserCheck,
   EyeOff,
@@ -196,7 +193,7 @@ export default function TakeSurveyPage() {
         </p>
         <button
           onClick={() => navigate('/student/surveys')}
-          className="px-6 py-2.5 rounded-xl bg-dlu-primary text-white text-xs font-bold hover:bg-dlu-royal transition shadow"
+          className="px-6 py-2.5 rounded-xl bg-dlu-primary text-white text-xs font-bold hover:bg-dlu-hover transition shadow"
         >
           Quay lại danh sách khảo sát
         </button>
@@ -215,7 +212,7 @@ export default function TakeSurveyPage() {
           <div className="flex items-center gap-3 flex-shrink-0">
             <div className="w-24 sm:w-36 bg-slate-100 h-2.5 rounded-full overflow-hidden border border-slate-200">
               <div
-                className="bg-gradient-to-r from-dlu-royal to-dlu-accent h-full transition-all duration-300 rounded-full"
+                className="bg-gradient-to-r from-dlu-primary to-dlu-accent h-full transition-all duration-300 rounded-full"
                 style={{ width: `${progress}%` }}
               ></div>
             </div>
@@ -227,9 +224,9 @@ export default function TakeSurveyPage() {
       <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-6">
         {/* Survey Banner Header */}
         <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-100 shadow-md mb-6 relative overflow-hidden">
-          <div className="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-dlu-primary via-dlu-royal to-dlu-accent"></div>
+          <div className="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-dlu-primary via-emerald-600 to-dlu-accent"></div>
           
-          <div className="flex items-center gap-2 text-xs font-semibold text-dlu-royal uppercase tracking-wide mb-2">
+          <div className="flex items-center gap-2 text-xs font-semibold text-dlu-primary uppercase tracking-wide mb-2">
             <Building2 className="w-4 h-4" />
             <span>{survey.faculty_name || 'Trường Đại học Đà Lạt'}</span>
           </div>
@@ -290,33 +287,27 @@ export default function TakeSurveyPage() {
               {q.question_type === 'LIKERT_5' && (
                 <div className="mt-4">
                   <div className="grid grid-cols-5 gap-2 sm:gap-3">
-                    {[
-                      { val: 1, label: 'Rất không hài lòng', emoji: '😡' },
-                      { val: 2, label: 'Không hài lòng', emoji: '🙁' },
-                      { val: 3, label: 'Bình thường', emoji: '😐' },
-                      { val: 4, label: 'Hài lòng', emoji: '🙂' },
-                      { val: 5, label: 'Rất hài lòng', emoji: '😍' }
-                    ].map((item) => {
-                      const isSelected = answers[q.id] === item.val;
+                    {[1, 2, 3, 4, 5].map((val) => {
+                      const isSelected = answers[q.id] === val;
                       return (
                         <button
-                          key={item.val}
+                          key={val}
                           type="button"
-                          onClick={() => handleLikertSelect(q.id, item.val)}
-                          className={`p-3 sm:p-4 rounded-2xl border text-center transition-all flex flex-col items-center gap-1.5 ${
+                          onClick={() => handleLikertSelect(q.id, val)}
+                          className={`py-3 sm:py-3.5 rounded-xl border text-center transition font-black text-sm sm:text-base cursor-pointer ${
                             isSelected
-                              ? 'bg-dlu-primary text-white border-dlu-primary shadow-md scale-105 ring-2 ring-dlu-accent'
-                              : 'bg-slate-50/70 border-slate-200 text-slate-700 hover:bg-slate-100 hover:border-slate-300'
+                              ? 'bg-dlu-primary text-white border-dlu-primary shadow-sm'
+                              : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100 hover:border-slate-300'
                           }`}
                         >
-                          <span className="text-xl sm:text-2xl">{item.emoji}</span>
-                          <span className="text-xs sm:text-sm font-black">{item.val}</span>
-                          <span className="text-[10px] sm:text-[11px] font-medium leading-tight line-clamp-2">
-                            {item.label}
-                          </span>
+                          {val}
                         </button>
                       );
                     })}
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 mt-1.5 px-1">
+                    <span>Rất không hài lòng</span>
+                    <span>Rất hài lòng</span>
                   </div>
                 </div>
               )}
@@ -332,7 +323,7 @@ export default function TakeSurveyPage() {
                         onClick={() => handleSingleSelect(q.id, opt.id)}
                         className={`flex items-center gap-3 p-3.5 sm:p-4 rounded-2xl border cursor-pointer transition-all ${
                           isSelected
-                            ? 'bg-blue-50/70 border-dlu-royal text-dlu-primary font-bold shadow-sm'
+                            ? 'bg-emerald-50/70 border-dlu-primary text-dlu-primary font-bold shadow-sm'
                             : 'bg-slate-50/70 border-slate-200 text-slate-700 hover:bg-slate-100'
                         }`}
                       >
@@ -341,7 +332,7 @@ export default function TakeSurveyPage() {
                           name={`question_${q.id}`}
                           checked={isSelected}
                           onChange={() => {}}
-                          className="w-4 h-4 text-dlu-primary focus:ring-dlu-royal cursor-pointer"
+                          className="w-4 h-4 text-dlu-primary focus:ring-dlu-primary cursor-pointer"
                         />
                         <span className="text-xs sm:text-sm">{opt.option_text}</span>
                       </label>
@@ -361,7 +352,7 @@ export default function TakeSurveyPage() {
                         onClick={() => handleMultiSelect(q.id, opt.id)}
                         className={`flex items-center gap-3 p-3.5 sm:p-4 rounded-2xl border cursor-pointer transition-all ${
                           isChecked
-                            ? 'bg-blue-50/70 border-dlu-royal text-dlu-primary font-bold shadow-sm'
+                            ? 'bg-emerald-50/70 border-dlu-primary text-dlu-primary font-bold shadow-sm'
                             : 'bg-slate-50/70 border-slate-200 text-slate-700 hover:bg-slate-100'
                         }`}
                       >
@@ -369,7 +360,7 @@ export default function TakeSurveyPage() {
                           type="checkbox"
                           checked={isChecked}
                           onChange={() => {}}
-                          className="w-4 h-4 text-dlu-primary rounded focus:ring-dlu-royal cursor-pointer"
+                          className="w-4 h-4 text-dlu-primary rounded focus:ring-dlu-primary cursor-pointer"
                         />
                         <span className="text-xs sm:text-sm">{opt.option_text}</span>
                       </label>
@@ -386,7 +377,7 @@ export default function TakeSurveyPage() {
                     value={answers[q.id] || ''}
                     onChange={(e) => handleTextChange(q.id, e.target.value)}
                     placeholder="Nhập ý kiến đóng góp, góp ý của bạn tại đây..."
-                    className="w-full p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-dlu-royal focus:border-transparent transition"
+                    className="w-full p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-dlu-primary focus:border-transparent transition"
                   />
                 </div>
               )}
@@ -395,82 +386,84 @@ export default function TakeSurveyPage() {
 
           {/* Identity Mode Selection Card */}
           <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200 shadow-sm">
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-dlu-primary" />
-                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 uppercase tracking-tight">
-                  Chế độ Danh tính khi gửi khảo sát
-                </h3>
+            {survey.is_anonymous ? (
+              <div className="flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-slate-700">
+                <Lock className="w-4 h-4 text-dlu-primary flex-shrink-0" />
+                <span>Phiếu này được thu ẩn danh.</span>
               </div>
-              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-dlu-light text-dlu-primary border border-dlu-primary/20">
-                Tùy chọn bảo mật
-              </span>
-            </div>
-            <p className="text-xs text-slate-500 mb-4 leading-relaxed">
-              Bạn có thể chủ động lựa chọn công khai thông tin cá nhân hoặc ẩn danh hoàn toàn trước khi gửi phiếu khảo sát này:
-            </p>
+            ) : (
+              <>
+                <div className="flex items-center gap-2 mb-2">
+                  <ShieldCheck className="w-5 h-5 text-dlu-primary" />
+                  <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                    Chế độ danh tính khi gửi khảo sát
+                  </h3>
+                </div>
+                <p className="text-xs text-slate-500 mb-4 leading-relaxed">
+                  Bạn có thể chọn gửi kèm thông tin cá nhân hoặc gửi ẩn danh khi nộp phiếu:
+                </p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              {/* Option 1: Public Identity */}
-              <button
-                type="button"
-                onClick={() => setIsAnonymous(false)}
-                className={`p-4 rounded-2xl border-2 text-left transition-all flex items-start gap-3.5 cursor-pointer ${
-                  !isAnonymous
-                    ? 'border-dlu-primary bg-dlu-light/40 shadow-sm ring-2 ring-dlu-primary/15'
-                    : 'border-slate-200 bg-slate-50/60 hover:bg-slate-100/70'
-                }`}
-              >
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5 ${
-                  !isAnonymous ? 'bg-dlu-primary text-white' : 'bg-slate-200 text-slate-600'
-                }`}>
-                  <UserCheck className="w-5 h-5" />
-                </div>
-                <div className="flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className={`text-xs sm:text-sm font-extrabold ${!isAnonymous ? 'text-dlu-primary' : 'text-slate-800'}`}>
-                      Công khai danh tính
-                    </span>
-                    {!isAnonymous && (
-                      <CheckCircle2 className="w-4 h-4 text-dlu-primary flex-shrink-0" />
-                    )}
-                  </div>
-                  <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
-                    Ghi nhận Họ tên (<strong>{user?.fullName || 'Sinh viên'}</strong>), MSSV (<strong>{user?.studentCode || 'DLU'}</strong>) và Lớp (<strong>{user?.className || 'CTK'}</strong>) kèm theo phiếu trả lời để Khoa hỗ trợ trực tiếp khi cần.
-                  </p>
-                </div>
-              </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsAnonymous(false)}
+                    className={`p-4 rounded-2xl border-2 text-left transition-all flex items-start gap-3.5 cursor-pointer ${
+                      !isAnonymous
+                        ? 'border-dlu-primary bg-dlu-light/40 shadow-sm ring-2 ring-dlu-primary/15'
+                        : 'border-slate-200 bg-slate-50/60 hover:bg-slate-100/70'
+                    }`}
+                  >
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5 ${
+                      !isAnonymous ? 'bg-dlu-primary text-white' : 'bg-slate-200 text-slate-600'
+                    }`}>
+                      <UserCheck className="w-5 h-5" />
+                    </div>
+                    <div className="flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`text-xs sm:text-sm font-extrabold ${!isAnonymous ? 'text-dlu-primary' : 'text-slate-800'}`}>
+                          Công khai danh tính
+                        </span>
+                        {!isAnonymous && (
+                          <CheckCircle2 className="w-4 h-4 text-dlu-primary flex-shrink-0" />
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
+                        Ghi nhận Họ tên (<strong>{user?.fullName || 'Sinh viên'}</strong>), MSSV (<strong>{user?.studentCode || 'DLU'}</strong>) và Lớp (<strong>{user?.className || '—'}</strong>) kèm phiếu trả lời để Khoa hỗ trợ trực tiếp khi cần.
+                      </p>
+                    </div>
+                  </button>
 
-              {/* Option 2: Anonymous Identity */}
-              <button
-                type="button"
-                onClick={() => setIsAnonymous(true)}
-                className={`p-4 rounded-2xl border-2 text-left transition-all flex items-start gap-3.5 cursor-pointer ${
-                  isAnonymous
-                    ? 'border-slate-800 bg-slate-900 text-white shadow-md ring-2 ring-slate-900/20'
-                    : 'border-slate-200 bg-slate-50/60 hover:bg-slate-100/70'
-                }`}
-              >
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5 ${
-                  isAnonymous ? 'bg-amber-400 text-slate-950' : 'bg-slate-200 text-slate-600'
-                }`}>
-                  <EyeOff className="w-5 h-5" />
+                  <button
+                    type="button"
+                    onClick={() => setIsAnonymous(true)}
+                    className={`p-4 rounded-2xl border-2 text-left transition-all flex items-start gap-3.5 cursor-pointer ${
+                      isAnonymous
+                        ? 'border-slate-800 bg-slate-900 text-white shadow-md ring-2 ring-slate-900/20'
+                        : 'border-slate-200 bg-slate-50/60 hover:bg-slate-100/70'
+                    }`}
+                  >
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5 ${
+                      isAnonymous ? 'bg-amber-400 text-slate-950' : 'bg-slate-200 text-slate-600'
+                    }`}>
+                      <EyeOff className="w-5 h-5" />
+                    </div>
+                    <div className="flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`text-xs sm:text-sm font-extrabold ${isAnonymous ? 'text-amber-300' : 'text-slate-800'}`}>
+                          Gửi ẩn danh
+                        </span>
+                        {isAnonymous && (
+                          <Lock className="w-4 h-4 text-amber-300 flex-shrink-0" />
+                        )}
+                      </div>
+                      <p className={`text-[11px] mt-1 leading-relaxed ${isAnonymous ? 'text-slate-300' : 'text-slate-600'}`}>
+                        Họ tên, MSSV, Lớp và địa chỉ IP của bạn sẽ được ẩn trên bảng thống kê và báo cáo Excel/PDF (chỉ ghi nhận trạng thái đã hoàn thành).
+                      </p>
+                    </div>
+                  </button>
                 </div>
-                <div className="flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className={`text-xs sm:text-sm font-extrabold ${isAnonymous ? 'text-amber-300' : 'text-slate-800'}`}>
-                      Ẩn danh hoàn toàn
-                    </span>
-                    {isAnonymous && (
-                      <Lock className="w-4 h-4 text-amber-300 flex-shrink-0" />
-                    )}
-                  </div>
-                  <p className={`text-[11px] mt-1 leading-relaxed ${isAnonymous ? 'text-slate-300' : 'text-slate-600'}`}>
-                    Bảo mật tuyệt đối. Họ tên, MSSV, Lớp và địa chỉ IP của bạn sẽ được ẩn hoàn toàn trên bảng thống kê và báo cáo Excel/PDF (hệ thống chỉ ghi nhận trạng thái đã hoàn thành).
-                  </p>
-                </div>
-              </button>
-            </div>
+              </>
+            )}
           </div>
 
           {/* Bottom Submit Sticky Bar */}
@@ -478,7 +471,7 @@ export default function TakeSurveyPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-4 px-6 rounded-2xl bg-dlu-primary text-white text-sm sm:text-base font-bold hover:bg-dlu-royal shadow-xl hover:shadow-2xl transition duration-200 flex items-center justify-center gap-2 disabled:opacity-50"
+              className="w-full py-4 px-6 rounded-2xl bg-dlu-primary text-white text-sm sm:text-base font-bold hover:bg-dlu-hover shadow-xl hover:shadow-2xl transition duration-200 flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {submitting ? (
                 <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>

@@ -7,7 +7,7 @@ class AuthController {
       const result = await authService.login(identifier, password, fullName);
       res.status(200).json({
         success: true,
-        message: 'Đăng nhập thành công!',
+        message: 'Đã đăng nhập.',
         data: result
       });
     } catch (error) {
@@ -26,7 +26,7 @@ class AuthController {
       });
       res.status(200).json({
         success: true,
-        message: 'Đăng nhập Google Workspace DLU thành công!',
+        message: 'Đã đăng nhập qua Google Workspace DLU.',
         data: result
       });
     } catch (error) {

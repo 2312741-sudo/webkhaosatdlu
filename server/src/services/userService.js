@@ -187,7 +187,7 @@ class UserService {
     db.run('UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [passwordHash, userId]);
 
     logAction(adminUser.id, 'RESET_PASSWORD', 'USER', userId, `Admin đặt lại mật khẩu cho tài khoản ID ${userId}`);
-    return { message: 'Đã đặt lại mật khẩu thành công!' };
+    return { message: 'Đã đặt lại mật khẩu.' };
   }
 
   /**
@@ -207,7 +207,7 @@ class UserService {
     db.run('UPDATE users SET is_active = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [newStatus, userId]);
 
     logAction(adminUser.id, 'TOGGLE_USER_STATUS', 'USER', userId, `Đổi trạng thái hoạt động thành: ${newStatus ? 'Hoạt động' : 'Tạm khóa'}`);
-    return { message: `Đã ${newStatus ? 'mở khóa' : 'tạm khóa'} tài khoản thành công!` };
+    return { message: `Đã ${newStatus ? 'mở khóa' : 'tạm khóa'} tài khoản.` };
   }
 
   /**
@@ -226,7 +226,7 @@ class UserService {
     db.run('DELETE FROM users WHERE id = ?', [userId]);
     logAction(adminUser.id, 'DELETE_USER', 'USER', userId, `Xóa tài khoản: ${user.email}`);
 
-    return { message: 'Đã xóa tài khoản thành công!' };
+    return { message: 'Đã xóa tài khoản.' };
   }
 
   /**

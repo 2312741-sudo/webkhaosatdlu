@@ -126,12 +126,12 @@ export default function UserManagementPage() {
       if (editingUserId) {
         const res = await api.put(`/users/${editingUserId}`, userForm);
         if (res.data.success) {
-          success('Cập nhật tài khoản thành công!');
+          success('Đã lưu tài khoản.');
         }
       } else {
         const res = await api.post('/users', userForm);
         if (res.data.success) {
-          success('Tạo mới tài khoản thành công!');
+          success('Đã tạo tài khoản.');
         }
       }
       setIsModalOpen(false);

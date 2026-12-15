@@ -16,7 +16,7 @@ export default function QRModal({ isOpen, onClose, survey }) {
   const handleCopyLink = () => {
     navigator.clipboard.writeText(surveyUrl);
     setCopied(true);
-    success('Đã sao chép đường link khảo sát vào clipboard!');
+    success('Đã sao chép đường link khảo sát.');
     setTimeout(() => setCopied(false), 2000);
   };
 
@@ -41,7 +41,7 @@ export default function QRModal({ isOpen, onClose, survey }) {
       downloadLink.download = `QR_KhaoSat_${survey.access_token || survey.id}.png`;
       downloadLink.href = pngFile;
       downloadLink.click();
-      success('Tải ảnh mã QR thành công!');
+      success('Đã tải ảnh mã QR.');
     };
 
     img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgData)));
@@ -66,7 +66,7 @@ export default function QRModal({ isOpen, onClose, survey }) {
             level="H"
             includeMargin={true}
             imageSettings={{
-              src: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎓</text></svg>",
+              src: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%231B4D3E'/><text x='50' y='64' font-size='40' font-family='Arial,sans-serif' font-weight='bold' text-anchor='middle' fill='white'>DLU</text></svg>",
               x: undefined,
               y: undefined,
               height: 36,
@@ -90,7 +90,7 @@ export default function QRModal({ isOpen, onClose, survey }) {
           />
           <button
             onClick={handleCopyLink}
-            className="flex items-center gap-1 px-3 py-1.5 bg-dlu-primary text-white text-xs font-semibold rounded-lg hover:bg-dlu-royal transition shadow"
+            className="flex items-center gap-1 px-3 py-1.5 bg-dlu-primary text-white text-xs font-semibold rounded-lg hover:bg-dlu-hover transition shadow"
           >
             {copied ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
             <span>{copied ? 'Đã chép' : 'Sao chép'}</span>

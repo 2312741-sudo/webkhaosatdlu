@@ -10,15 +10,7 @@ import {
   Trash2, 
   Edit3, 
   CheckCircle, 
-  Star, 
-  ListOrdered, 
-  AlignLeft, 
   HelpCircle,
-  Eye,
-  Sparkles,
-  Layers,
-  ArrowUp,
-  ArrowDown,
   Settings
 } from 'lucide-react';
 
@@ -120,12 +112,12 @@ export default function QuestionBuilderPage() {
       if (editingQuestionId) {
         const res = await api.put(`/surveys/questions/${editingQuestionId}`, questionForm);
         if (res.data.success) {
-          success('Cập nhật câu hỏi thành công!');
+          success('Đã cập nhật câu hỏi.');
         }
       } else {
         const res = await api.post(`/surveys/${surveyId}/questions`, questionForm);
         if (res.data.success) {
-          success('Thêm câu hỏi mới thành công!');
+          success('Đã thêm câu hỏi mới.');
         }
       }
       setIsModalOpen(false);
@@ -140,7 +132,7 @@ export default function QuestionBuilderPage() {
     try {
       const res = await api.delete(`/surveys/questions/${qId}`);
       if (res.data.success) {
-        success('Đã xóa câu hỏi thành công!');
+        success('Đã xóa câu hỏi.');
         fetchSurveyAndQuestions();
       }
     } catch (err) {
@@ -150,14 +142,14 @@ export default function QuestionBuilderPage() {
 
   const handlePublishSurvey = async () => {
     if (questions.length === 0) {
-      toastError('Khảo sát phải có ít nhất một câu hỏi trước khi phát hành!');
+      toastError('Khảo sát phải có ít nhất một câu hỏi trước khi phát hành.');
       return;
     }
 
     try {
       const res = await api.patch(`/surveys/${surveyId}/status`, { status: 'PUBLISHED' });
       if (res.data.success) {
-        success('Phát hành khảo sát thành công! Sinh viên đã có thể tham gia làm bài.');
+        success('Đã phát hành khảo sát. Sinh viên đã có thể tham gia làm bài.');
         navigate('/staff/surveys');
       }
     } catch (err) {
@@ -179,7 +171,7 @@ export default function QuestionBuilderPage() {
       {/* Header Banner */}
       {survey && (
         <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-100 shadow-md mb-8 flex flex-col md:flex-row md:items-center justify-between gap-6 relative overflow-hidden">
-          <div className="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-dlu-primary via-dlu-royal to-dlu-accent"></div>
+          <div className="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-dlu-primary via-emerald-600 to-dlu-accent"></div>
 
           <div>
             <div className="flex items-center gap-2 mb-2">
@@ -207,7 +199,7 @@ export default function QuestionBuilderPage() {
 
             <button
               onClick={handleOpenCreateModal}
-              className="flex items-center gap-2 px-5 py-3 rounded-2xl bg-dlu-primary text-white text-xs font-bold hover:bg-dlu-royal shadow-lg transition"
+              className="flex items-center gap-2 px-5 py-3 rounded-2xl bg-dlu-primary text-white text-xs font-bold hover:bg-dlu-hover shadow-lg transition"
             >
               <PlusCircle className="w-4 h-4 text-dlu-accent" />
               <span>Thêm câu hỏi</span>
@@ -270,11 +262,11 @@ export default function QuestionBuilderPage() {
                 <div className="flex-1">
                   <div className="flex flex-wrap items-center gap-2 mb-1.5">
                     {/* Badge type */}
-                    <span className="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-blue-50 text-dlu-royal border border-blue-100">
-                      {q.question_type === 'LIKERT_5' && '⭐ Thang đo Likert (1 - 5)'}
-                      {q.question_type === 'SINGLE_CHOICE' && '🔘 Trắc nghiệm 1 lựa chọn'}
-                      {q.question_type === 'MULTIPLE_CHOICE' && '☑️ Trắc nghiệm nhiều lựa chọn'}
-                      {q.question_type === 'TEXT' && '✍️ Tự luận / Câu hỏi mở'}
+                    <span className="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-emerald-50 text-dlu-primary border border-emerald-100">
+                      {q.question_type === 'LIKERT_5' && 'Thang đo Likert (1 - 5)'}
+                      {q.question_type === 'SINGLE_CHOICE' && 'Trắc nghiệm 1 lựa chọn'}
+                      {q.question_type === 'MULTIPLE_CHOICE' && 'Trắc nghiệm nhiều lựa chọn'}
+                      {q.question_type === 'TEXT' && 'Tự luận / Câu hỏi mở'}
                     </span>
 
                     {q.category && (
@@ -363,7 +355,7 @@ export default function QuestionBuilderPage() {
               value={questionForm.question_text}
               onChange={(e) => setQuestionForm({ ...questionForm, question_text: e.target.value })}
               placeholder="VD: Phòng máy thực hành CNTT (A27, A28) có cấu hình đáp ứng tốt nội dung môn học?"
-              className="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-dlu-royal transition font-medium"
+              className="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-dlu-primary transition font-medium"
             />
           </div>
 
@@ -375,12 +367,12 @@ export default function QuestionBuilderPage() {
               <select
                 value={questionForm.question_type}
                 onChange={(e) => setQuestionForm({ ...questionForm, question_type: e.target.value })}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-dlu-royal font-semibold"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-dlu-primary font-semibold"
               >
-                <option value="LIKERT_5">⭐ Thang đo Likert (1 - 5 sao/mức độ)</option>
-                <option value="SINGLE_CHOICE">🔘 Trắc nghiệm 1 lựa chọn</option>
-                <option value="MULTIPLE_CHOICE">☑️ Trắc nghiệm nhiều lựa chọn</option>
-                <option value="TEXT">✍️ Tự luận / Câu hỏi mở</option>
+                <option value="LIKERT_5">Thang đo Likert (1 - 5 mức độ)</option>
+                <option value="SINGLE_CHOICE">Trắc nghiệm 1 lựa chọn</option>
+                <option value="MULTIPLE_CHOICE">Trắc nghiệm nhiều lựa chọn</option>
+                <option value="TEXT">Tự luận / Câu hỏi mở</option>
               </select>
             </div>
 
@@ -393,7 +385,7 @@ export default function QuestionBuilderPage() {
                 value={questionForm.category}
                 onChange={(e) => setQuestionForm({ ...questionForm, category: e.target.value })}
                 placeholder="VD: Cơ sở vật chất, Giảng viên, Dịch vụ"
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-dlu-royal"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-dlu-primary"
               />
             </div>
           </div>
@@ -422,7 +414,7 @@ export default function QuestionBuilderPage() {
                 <button
                   type="button"
                   onClick={addOption}
-                  className="text-xs font-bold text-dlu-royal hover:underline"
+                  className="text-xs font-bold text-dlu-primary hover:underline"
                 >
                   + Thêm lựa chọn
                 </button>
@@ -438,7 +430,7 @@ export default function QuestionBuilderPage() {
                       value={opt}
                       onChange={(e) => handleOptionChange(idx, e.target.value)}
                       placeholder={`Phương án ${idx + 1}`}
-                      className="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-dlu-royal font-medium"
+                      className="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-dlu-primary font-medium"
                     />
                     {questionForm.options.length > 2 && (
                       <button
@@ -465,7 +457,7 @@ export default function QuestionBuilderPage() {
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-dlu-primary text-white text-xs font-bold hover:bg-dlu-royal shadow"
+              className="px-5 py-2.5 rounded-xl bg-dlu-primary text-white text-xs font-bold hover:bg-dlu-hover shadow"
             >
               {editingQuestionId ? 'Cập nhật câu hỏi' : 'Lưu câu hỏi'}
             </button>

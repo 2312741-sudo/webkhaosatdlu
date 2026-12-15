@@ -13,7 +13,7 @@ class QuestionController {
   async createQuestion(req, res, next) {
     try {
       const question = await questionService.createQuestion(Number(req.params.surveyId), req.body, req.user);
-      res.status(201).json({ success: true, message: 'Thêm câu hỏi thành công!', data: question });
+      res.status(201).json({ success: true, message: 'Đã thêm câu hỏi.', data: question });
     } catch (error) {
       next(error);
     }
@@ -22,7 +22,7 @@ class QuestionController {
   async updateQuestion(req, res, next) {
     try {
       const question = await questionService.updateQuestion(Number(req.params.id), req.body, req.user);
-      res.status(200).json({ success: true, message: 'Cập nhật câu hỏi thành công!', data: question });
+      res.status(200).json({ success: true, message: 'Đã cập nhật câu hỏi.', data: question });
     } catch (error) {
       next(error);
     }

@@ -99,7 +99,7 @@ export default function SurveyListPage() {
     try {
       const res = await api.post(`/surveys/${surveyId}/duplicate`);
       if (res.data.success) {
-        success('Nhân bản khảo sát thành công! Bản nháp mới đã được tạo.');
+        success('Đã nhân bản khảo sát thành bản nháp mới.');
         fetchSurveys();
       }
     } catch (error) {
@@ -164,7 +164,7 @@ export default function SurveyListPage() {
         status: deadlineForm.status
       });
       if (res.data?.success) {
-        success('Đã cập nhật thời hạn khảo sát thành công!');
+        success('Đã cập nhật thời hạn khảo sát.');
         setDeadlineModalSurvey(null);
         fetchSurveys();
       }

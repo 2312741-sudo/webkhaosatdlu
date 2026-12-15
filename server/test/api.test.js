@@ -26,14 +26,14 @@ async function expectError(fn, statusCode) {
 }
 
 async function runTests() {
-  console.log('🧪 Bắt đầu chạy bộ kiểm thử Backend DLU Survey...\n');
+  console.log('Bắt đầu chạy bộ kiểm thử Backend DLU Survey...\n');
 
   // 1. Reset and seed database
   seed();
-  console.log('✅ Bước 1: Khởi tạo dữ liệu kiểm thử (Seed) thành công.\n');
+  console.log('Bước 1: Khởi tạo dữ liệu kiểm thử (Seed) thành công.\n');
 
   // 2. Test Auth Module
-  console.log('👉 Kiểm tra Module 1: Xác thực & Phân quyền chuẩn DLU...');
+  console.log('Kiểm tra Module 1: Xác thực & Phân quyền chuẩn DLU...');
   
   // Test admin login
   const adminAuth = await authService.login('admin@dlu.edu.vn', 'admin123');
@@ -178,10 +178,10 @@ async function runTests() {
     assert.strictEqual(err.statusCode, 401);
     console.log('  - Bắt lỗi sai mật khẩu chính xác');
   }
-  console.log('✅ Module 1 PASS!\n');
+  console.log('Module 1 PASS\n');
 
   // 3. Test Survey Management Module
-  console.log('👉 Kiểm tra Module 2: Quản lý Phiếu khảo sát & Câu hỏi...');
+  console.log('Kiểm tra Module 2: Quản lý Phiếu khảo sát & Câu hỏi...');
   
   const newSurvey = await surveyService.createSurvey({
     title: 'Khảo sát kiểm thử tự động 2026',
@@ -240,10 +240,10 @@ async function runTests() {
     end_time: '2026-12-19T10:00:00.000Z'
   }, staffAuth.user), 400);
   console.log('  - Chỉnh sửa và kiểm tra hợp lệ thời hạn khảo sát thành công');
-  console.log('✅ Module 2 PASS!\n');
+  console.log('Module 2 PASS\n');
 
   // 4. Test Response & Anti-Duplicate Module
-  console.log('👉 Kiểm tra Module 3: Thu thập phản hồi & Chặn nộp trùng...');
+  console.log('Kiểm tra Module 3: Thu thập phản hồi & Chặn nộp trùng...');
   
   // Student 8 (Dang Quoc Hung) takes survey 1
   const student8Auth = await authService.login('2311238', '123456');
@@ -397,10 +397,10 @@ async function runTests() {
   assert.strictEqual(selfAnonRow.ip_address, null, 'Khi sinh viên chọn ẩn danh thì không được lưu IP');
   assert.strictEqual(selfAnonRow.is_anonymous, 1, 'Cột is_anonymous phải bằng 1');
   console.log('  - Sinh viên tùy chọn nộp ẩn danh hoặc công khai danh tính trên từng khảo sát hoạt động chính xác');
-  console.log('✅ Module 3 PASS!\n');
+  console.log('Module 3 PASS\n');
 
   // 5. Test Analytics Module
-  console.log('👉 Kiểm tra Module 4: Thống kê & Trực quan hóa dữ liệu...');
+  console.log('Kiểm tra Module 4: Thống kê & Trực quan hóa dữ liệu...');
   const analytics = await analyticsService.getSurveyAnalytics(1);
   assert(analytics.summary.total_responses >= 6, 'Phải có ít nhất 6 phản hồi sau khi nộp');
   assert(analytics.summary.anonymous_responses >= 2, 'Phải thống kê đúng số lượng phản hồi ẩn danh');
@@ -432,10 +432,10 @@ async function runTests() {
   assert(anonOnly.respondents.every(r => r.is_anonymous === true));
 
   console.log(`  - Thống kê khảo sát & lọc Công khai/Ẩn danh: Tổng ${analytics.summary.total_responses} (Công khai: ${analytics.summary.public_responses}, Ẩn danh: ${analytics.summary.anonymous_responses}), Điểm TB: ${analytics.summary.overall_satisfaction_score}/5.0`);
-  console.log('✅ Module 4 PASS!\n');
+  console.log('Module 4 PASS\n');
 
   // 6. Test Reports Module
-  console.log('👉 Kiểm tra Module 5: Xuất báo cáo Excel & PDF...');
+  console.log('Kiểm tra Module 5: Xuất báo cáo Excel & PDF...');
   const excelWorkbook = await generateSurveyExcel(1);
   assert(excelWorkbook.worksheets.length === 2, 'File Excel phải có 2 worksheets (Tổng quan + Dữ liệu thô)');
 
@@ -447,10 +447,10 @@ async function runTests() {
   const pdfBuffer = await generateSurveyPdf(1, { identity: 'ANONYMOUS' });
   assert(pdfBuffer.length > 1000, 'PDF Buffer phải có kích thước hợp lệ');
   console.log(`  - Xuất file PDF theo bộ lọc thành công (${pdfBuffer.length} bytes)`);
-  console.log('✅ Module 5 PASS!\n');
+  console.log('Module 5 PASS\n');
 
   // 7. Test Admin Management Module
-  console.log('👉 Kiểm tra Module 6: Quản trị Hệ thống & Nhật ký Audit...');
+  console.log('Kiểm tra Module 6: Quản trị Hệ thống & Nhật ký Audit...');
   const userList = await userService.getAllUsers();
   assert(userList.length >= 9, 'Phải có danh sách người dùng đầy đủ');
   
@@ -495,10 +495,10 @@ async function runTests() {
   const rosterPage = await studentImportService.listStudents({ q: '2312888', enrollment_status: 'STUDYING' });
   assert.strictEqual(rosterPage.items.length, 1);
   console.log('  - Import danh sách sinh viên (preview, commit, chuẩn hóa, chặn lỗi) hoạt động chính xác');
-  console.log('✅ Module 6 PASS!\n');
+  console.log('Module 6 PASS\n');
 
   // 8. Test Automatic & Manual Email Reminder System
-  console.log('👉 Kiểm tra Module 7: Hệ thống Tự động Gửi Email Nhắc nhở Khảo sát Sắp đến hạn...');
+  console.log('Kiểm tra Module 7: Hệ thống Tự động Gửi Email Nhắc nhở Khảo sát Sắp đến hạn...');
   delete process.env.BREVO_API_KEY;
   delete process.env.RESEND_API_KEY;
   delete process.env.SMTP_HOST;
@@ -636,10 +636,10 @@ async function runTests() {
   assert(manualHistory.recent_reminders.some(r => r.trigger_type === 'MANUAL_STAFF' && r.sender_name === 'ThS. Nguyễn Văn Hải'), 'Lịch sử gửi thủ công phải lưu sender_name');
 
   console.log('  - Nhắc hạn theo mốc (20h -> mốc 24h), xem trước email, bảo lưu & tắt nhắc tự động hoạt động chính xác');
-  console.log('✅ Module 7 PASS!\n');
+  console.log('Module 7 PASS\n');
 
   // 9. Test Background Monitoring, Alert Throttling & /api/health
-  console.log('👉 Kiểm tra Module 8: Giám sát lỗi chạy ngầm, Cảnh báo & /api/health...');
+  console.log('Kiểm tra Module 8: Giám sát lỗi chạy ngầm, Cảnh báo & /api/health...');
   alertService.resetThrottle();
 
   const failingSurvey = await surveyService.createSurvey({
@@ -702,12 +702,12 @@ async function runTests() {
   }
 
   console.log('  - Ghi nhận PARTIAL, throttle cảnh báo 30 phút và GET /api/health trả status ok chính xác');
-  console.log('✅ Module 8 PASS!\n');
+  console.log('Module 8 PASS\n');
 
-  console.log('🎉 TẤT CẢ CÁC MODULE BACKEND ĐÃ ĐẠT 100% KIỂM THỬ THÀNH CÔNG!');
+  console.log('Tất cả 9 nhóm kiểm thử đã qua.');
 }
 
 runTests().catch(err => {
-  console.error('❌ LỖI KIỂM THỬ:', err);
+  console.error('[test] Lỗi kiểm thử:', err);
   process.exit(1);
 });

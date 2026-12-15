@@ -160,7 +160,7 @@ class QuestionService {
     db.run('DELETE FROM questions WHERE id = ?', [questionId]);
     logAction(user.id, 'DELETE_QUESTION', 'QUESTION', questionId, `Xóa câu hỏi ID ${questionId}`);
 
-    return { message: 'Đã xóa câu hỏi thành công!' };
+    return { message: 'Đã xóa câu hỏi.' };
   }
 
   /**
@@ -178,7 +178,7 @@ class QuestionService {
       });
     });
 
-    return { message: 'Đã cập nhật thứ tự câu hỏi thành công!' };
+    return { message: 'Đã cập nhật thứ tự câu hỏi.' };
   }
 }
 
