@@ -758,6 +758,17 @@ async function runTests() {
   const fkState = db.get('PRAGMA foreign_keys');
   assert.strictEqual(Number(fkState.foreign_keys), 1, 'PRAGMA foreign_keys phải được bật lại sau khi khôi phục');
   console.log(`  - Sao lưu (${backup.buffer.length} bytes) & khôi phục CSDL SQLite nguyên vẹn, kiểm tra header & foreign_keys OK`);
+
+  // Kiểm tra xóa danh sách sinh viên mẫu (giữ nguyên Admin/Staff và không tạo response mồ côi)
+  const delSampleRes = studentImportService.deleteSampleStudents(adminAuth.user);
+  assert.strictEqual(delSampleRes.deleted_students, 13, 'Phải xóa đúng 13 sinh viên mẫu');
+  const afterDelList = await studentImportService.listStudents();
+  assert.strictEqual(afterDelList.sample_count, 0, 'Sau khi xóa phải còn 0 sinh viên mẫu');
+  const orphanResp = db.get('SELECT COUNT(*) as cnt FROM survey_responses WHERE student_id IS NULL');
+  assert.strictEqual(Number(orphanResp.cnt), 0, 'Không được còn phản hồi mồ côi student_id IS NULL');
+  const staffAdminLeft = db.get("SELECT COUNT(*) as cnt FROM users WHERE role IN ('ADMIN', 'STAFF')");
+  assert(Number(staffAdminLeft.cnt) >= 4, 'Tài khoản ADMIN và STAFF phải được giữ nguyên');
+  console.log(`  - Xóa ${delSampleRes.deleted_students} SV mẫu (${delSampleRes.deleted_responses} phản hồi kèm theo), giữ nguyên Admin/Staff OK`);
   console.log('Module 9 PASS\n');
 
   console.log('Tất cả 10 nhóm kiểm thử đã qua.');

@@ -6,6 +6,13 @@ const { logAction } = require('../utils/auditLogger');
 
 const PREVIEW_TTL_MS = 15 * 60 * 1000;
 const ENROLLMENT_VALUES = new Set(['STUDYING', 'DEFERRED', 'DROPPED']);
+const SAMPLE_STUDENT_CODES = [
+  '2111234', '2111235', '2111240',
+  '2211236', '2211237', '2211250',
+  '2311238', '2311239', '2311260',
+  '2411270', '2411271',
+  '2211290', '2211291'
+];
 
 class StudentImportService {
   constructor() {
@@ -567,8 +574,15 @@ class StudentImportService {
       `SELECT DISTINCT academic_year FROM users WHERE role = 'STUDENT' AND academic_year IS NOT NULL AND TRIM(academic_year) != '' ORDER BY academic_year ASC`
     ).map((r) => r.academic_year);
 
+    const samplePlaceholders = SAMPLE_STUDENT_CODES.map(() => '?').join(',');
+    const sampleCountRow = db.get(
+      `SELECT COUNT(*) as total FROM users WHERE role = 'STUDENT' AND student_code IN (${samplePlaceholders})`,
+      SAMPLE_STUDENT_CODES
+    );
+
     return {
       items,
+      sample_count: sampleCountRow ? Number(sampleCountRow.total) : 0,
       pagination: {
         page,
         limit,
@@ -579,6 +593,93 @@ class StudentImportService {
         classes,
         academicYears
       }
+    };
+  }
+
+  /**
+   * Xóa toàn bộ danh sách sinh viên mẫu (theo mã MSSV seedData.js) và phản hồi của họ
+   */
+  deleteSampleStudents(adminUser = null) {
+    const placeholders = SAMPLE_STUDENT_CODES.map(() => '?').join(',');
+    const matching = db.query(
+      `SELECT id FROM users WHERE role = 'STUDENT' AND student_code IN (${placeholders})`,
+      SAMPLE_STUDENT_CODES
+    );
+
+    if (matching.length === 0) {
+      return { deleted_students: 0, deleted_responses: 0 };
+    }
+
+    const ids = matching.map((r) => r.id);
+    const idPlaceholders = ids.map(() => '?').join(',');
+    let deletedResponses = 0;
+    let deletedStudents = 0;
+
+    db.transaction((tx) => {
+      const respRes = tx.run(
+        `DELETE FROM survey_responses WHERE student_id IN (${idPlaceholders})`,
+        ids
+      );
+      deletedResponses = Number(respRes.changes || 0);
+
+      const userRes = tx.run(
+        `DELETE FROM users WHERE id IN (${idPlaceholders}) AND role = 'STUDENT'`,
+        ids
+      );
+      deletedStudents = Number(userRes.changes || 0);
+    });
+
+    logAction(
+      adminUser?.id || null,
+      'DELETE_SAMPLE_STUDENTS',
+      'USER',
+      null,
+      `Xóa ${deletedStudents} sinh viên mẫu và ${deletedResponses} lượt phản hồi kèm theo`
+    );
+
+    return {
+      deleted_students: deletedStudents,
+      deleted_responses: deletedResponses
+    };
+  }
+
+  /**
+   * Xóa một sinh viên cụ thể theo ID (kèm phản hồi của sinh viên đó)
+   */
+  deleteStudent(studentId, adminUser = null) {
+    const id = Number(studentId);
+    if (!Number.isInteger(id) || id <= 0) {
+      throw { statusCode: 400, message: 'ID sinh viên không hợp lệ.' };
+    }
+
+    const student = db.get('SELECT id, student_code, full_name, role FROM users WHERE id = ?', [id]);
+    if (!student) {
+      throw { statusCode: 404, message: 'Không tìm thấy sinh viên.' };
+    }
+    if (student.role !== 'STUDENT') {
+      throw { statusCode: 400, message: 'Chỉ được xóa tài khoản có vai trò Sinh viên tại đây.' };
+    }
+
+    let deletedResponses = 0;
+    db.transaction((tx) => {
+      const respRes = tx.run('DELETE FROM survey_responses WHERE student_id = ?', [id]);
+      deletedResponses = Number(respRes.changes || 0);
+      tx.run("DELETE FROM users WHERE id = ? AND role = 'STUDENT'", [id]);
+    });
+
+    logAction(
+      adminUser?.id || null,
+      'DELETE_STUDENT',
+      'USER',
+      String(id),
+      `Xóa sinh viên ${student.student_code || ''} - ${student.full_name} (kèm ${deletedResponses} lượt phản hồi)`
+    );
+
+    return {
+      id,
+      student_code: student.student_code,
+      full_name: student.full_name,
+      deleted_responses: deletedResponses
     };
   }
 }

@@ -9,6 +9,7 @@ import {
   Download,
   Upload,
   Edit,
+  Trash2,
   ChevronLeft,
   ChevronRight,
   AlertCircle,
@@ -69,6 +70,11 @@ export default function StudentRosterPage() {
     enrollment_status: 'STUDYING'
   });
   const [savingEdit, setSavingEdit] = useState(false);
+  const [sampleCount, setSampleCount] = useState(0);
+  const [showDeleteSampleModal, setShowDeleteSampleModal] = useState(false);
+  const [deletingSample, setDeletingSample] = useState(false);
+  const [deletingStudent, setDeletingStudent] = useState(null);
+  const [deletingOne, setDeletingOne] = useState(false);
 
   useEffect(() => {
     fetchFaculties();
@@ -104,6 +110,7 @@ export default function StudentRosterPage() {
         const data = res.data.data;
         setStudents(data.items || []);
         setPagination(data.pagination || { page: 1, limit: 20, total: 0, totalPages: 1 });
+        setSampleCount(Number(data.sample_count || 0));
         setClassOptions(data.filters?.classes || []);
         setYearOptions(data.filters?.academicYears || []);
       }
@@ -224,6 +231,40 @@ export default function StudentRosterPage() {
     }
   };
 
+  const handleConfirmDeleteSample = async () => {
+    setDeletingSample(true);
+    try {
+      const res = await api.delete('/students/sample');
+      if (res.data?.success) {
+        success(res.data.message || 'Đã xóa sinh viên mẫu.');
+        setShowDeleteSampleModal(false);
+        if (page !== 1) setPage(1);
+        else fetchStudents();
+      }
+    } catch (err) {
+      toastError(err.response?.data?.message || 'Không thể xóa sinh viên mẫu.');
+    } finally {
+      setDeletingSample(false);
+    }
+  };
+
+  const handleConfirmDeleteOne = async () => {
+    if (!deletingStudent) return;
+    setDeletingOne(true);
+    try {
+      const res = await api.delete(`/students/${deletingStudent.id}`);
+      if (res.data?.success) {
+        success(res.data.message || 'Đã xóa sinh viên.');
+        setDeletingStudent(null);
+        fetchStudents();
+      }
+    } catch (err) {
+      toastError(err.response?.data?.message || 'Không thể xóa sinh viên.');
+    } finally {
+      setDeletingOne(false);
+    }
+  };
+
   const previewRows = previewResult?.rows || [];
   const displayedPreviewRows = onlyShowErrors
     ? previewRows.filter((r) => r.errors.length > 0)
@@ -236,6 +277,17 @@ export default function StudentRosterPage() {
       subtitle="Chỉ sinh viên có trong danh sách mới đăng nhập và làm khảo sát được."
       actionButton={
         <div className="flex flex-wrap items-center gap-2.5">
+          {sampleCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowDeleteSampleModal(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100 shadow-sm transition cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>Xóa SV mẫu ({sampleCount})</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleDownloadTemplate}
@@ -376,15 +428,25 @@ export default function StudentRosterPage() {
                       <td className="py-3 px-4 text-slate-500">
                         {lastUpdated ? formatSurveyDateTime(lastUpdated) : '—'}
                       </td>
-                      <td className="py-3 px-4 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEditModal(st)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition cursor-pointer"
-                        >
-                          <Edit className="w-3.5 h-3.5" />
-                          <span>Sửa</span>
-                        </button>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditModal(st)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition cursor-pointer"
+                          >
+                            <Edit className="w-3.5 h-3.5" />
+                            <span>Sửa</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeletingStudent(st)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold transition cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Xóa</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -685,6 +747,75 @@ export default function StudentRosterPage() {
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Modal Xác nhận xóa SV mẫu */}
+      <Modal
+        isOpen={showDeleteSampleModal}
+        onClose={() => !deletingSample && setShowDeleteSampleModal(false)}
+        title="Xác nhận xóa danh sách sinh viên mẫu"
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-4 text-xs text-slate-700">
+          <p className="leading-relaxed">
+            Hệ thống sẽ xóa <strong>{sampleCount} sinh viên mẫu</strong> (các mã MSSV demo mặc định như <span className="font-mono">2111234</span>, <span className="font-mono">2211236</span>, <span className="font-mono">2311238</span>...) cùng các lượt phản hồi của riêng họ.
+          </p>
+          <p className="text-[11px] text-slate-500">
+            Toàn bộ sinh viên thật bạn đã nhập từ Excel, tài khoản Quản trị viên và Cán bộ đều được giữ nguyên.
+          </p>
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowDeleteSampleModal(false)}
+              disabled={deletingSample}
+              className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-bold hover:bg-slate-50 cursor-pointer"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmDeleteSample}
+              disabled={deletingSample}
+              className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold shadow disabled:opacity-50 cursor-pointer"
+            >
+              {deletingSample ? 'Đang xóa...' : 'Xác nhận xóa'}
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Modal Xác nhận xóa 1 sinh viên */}
+      <Modal
+        isOpen={!!deletingStudent}
+        onClose={() => !deletingOne && setDeletingStudent(null)}
+        title="Xác nhận xóa sinh viên"
+        maxWidth="max-w-md"
+      >
+        {deletingStudent && (
+          <div className="space-y-4 text-xs text-slate-700">
+            <p className="leading-relaxed">
+              Bạn có chắc chắn muốn xóa sinh viên <strong>{deletingStudent.student_code} - {deletingStudent.full_name}</strong> ({deletingStudent.email}) cùng các lượt phản hồi của sinh viên này?
+            </p>
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeletingStudent(null)}
+                disabled={deletingOne}
+                className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-bold hover:bg-slate-50 cursor-pointer"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteOne}
+                disabled={deletingOne}
+                className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold shadow disabled:opacity-50 cursor-pointer"
+              >
+                {deletingOne ? 'Đang xóa...' : 'Xác nhận xóa'}
+              </button>
+            </div>
+          </div>
+        )}
       </Modal>
     </DashboardLayout>
   );
