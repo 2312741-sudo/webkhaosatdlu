@@ -1,11 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../services/api';
 import { useToast } from '../../contexts/ToastContext';
 import Modal from '../../components/common/Modal';
 import DashboardLayout from '../../components/layout/DashboardLayout';
 import { formatSurveyDateTime } from '../../utils/dateTime';
-import { Activity, BarChart3, Bell, Database, Play, RefreshCw } from 'lucide-react';
+import { Activity, BarChart3, Bell, Database, Download, Play, RefreshCw, Upload } from 'lucide-react';
 
 const SURVEY_STATUS_META = {
   PUBLISHED: { label: 'Đang mở', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
@@ -31,6 +31,11 @@ export default function SystemStatusPage() {
   const [showDemoModal, setShowDemoModal] = useState(false);
   const [generatingDemo, setGeneratingDemo] = useState(false);
   const [demoResult, setDemoResult] = useState(null);
+  const [downloadingBackup, setDownloadingBackup] = useState(false);
+  const [restoreFile, setRestoreFile] = useState(null);
+  const [showRestoreModal, setShowRestoreModal] = useState(false);
+  const [restoringDb, setRestoringDb] = useState(false);
+  const restoreInputRef = useRef(null);
 
   useEffect(() => {
     fetchStatus();
@@ -96,6 +101,59 @@ export default function SystemStatusPage() {
       toastError(err.response?.data?.message || 'Không thể tạo khảo sát & dữ liệu phản hồi mẫu.');
     } finally {
       setGeneratingDemo(false);
+    }
+  };
+
+  const handleDownloadBackup = async () => {
+    setDownloadingBackup(true);
+    try {
+      const res = await api.get('/system/backup-db', { responseType: 'blob' });
+      const disposition = res.headers?.['content-disposition'] || '';
+      const match = disposition.match(/filename="?([^";]+)"?/i);
+      const filename = match ? match[1] : 'dlu_survey_backup.db';
+      const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/octet-stream' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      success(`Đã tải bản sao lưu CSDL: ${filename}`);
+    } catch (err) {
+      toastError(err.response?.data?.message || 'Không thể tải bản sao lưu CSDL.');
+    } finally {
+      setDownloadingBackup(false);
+    }
+  };
+
+  const handleRestoreFileSelected = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setRestoreFile(file);
+    setShowRestoreModal(true);
+    e.target.value = '';
+  };
+
+  const handleConfirmRestoreDb = async () => {
+    if (!restoreFile) return;
+    setRestoringDb(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', restoreFile);
+      const res = await api.post('/system/restore-db', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      if (res.data?.success) {
+        setShowRestoreModal(false);
+        setRestoreFile(null);
+        success(res.data.message || 'Đã khôi phục CSDL thành công.');
+        await fetchStatus();
+      }
+    } catch (err) {
+      toastError(err.response?.data?.message || 'Không thể khôi phục cơ sở dữ liệu từ file tải lên.');
+    } finally {
+      setRestoringDb(false);
     }
   };
 
@@ -388,8 +446,97 @@ export default function SystemStatusPage() {
               </div>
             )}
           </div>
+
+          {/* Sao lưu & Khôi phục cơ sở dữ liệu (SQLite .db) */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Download className="w-4 h-4 text-dlu-primary" />
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Sao lưu & Khôi phục cơ sở dữ liệu (SQLite .db)
+                  </h2>
+                </div>
+                <p className="text-xs text-slate-500 mt-1 max-w-2xl leading-relaxed">
+                  Tải toàn bộ danh sách sinh viên, khảo sát và kết quả thành 1 file <span className="font-mono font-semibold text-slate-700">.db</span> dự phòng. Khi Render gói miễn phí khởi động lại hoặc deploy mới làm trống dữ liệu, bạn chỉ cần tải lên lại file này để khôi phục nguyên trạng trong vài giây.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleDownloadBackup}
+                  disabled={downloadingBackup}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-dlu-primary hover:bg-dlu-hover text-white text-xs font-bold shadow-sm transition cursor-pointer whitespace-nowrap disabled:opacity-50"
+                >
+                  <Download className="w-4 h-4 text-dlu-accent" />
+                  <span>{downloadingBackup ? 'Đang xuất...' : 'Tải bản sao lưu (.db)'}</span>
+                </button>
+                <input
+                  ref={restoreInputRef}
+                  type="file"
+                  accept=".db,.sqlite,.sqlite3"
+                  onChange={handleRestoreFileSelected}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => restoreInputRef.current?.click()}
+                  disabled={restoringDb}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold shadow-sm transition cursor-pointer whitespace-nowrap disabled:opacity-50"
+                >
+                  <Upload className="w-4 h-4 text-dlu-primary" />
+                  <span>{restoringDb ? 'Đang khôi phục...' : 'Khôi phục từ file (.db)'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       ) : null}
+
+      <Modal
+        isOpen={showRestoreModal}
+        onClose={() => {
+          if (!restoringDb) {
+            setShowRestoreModal(false);
+            setRestoreFile(null);
+          }
+        }}
+        title="Xác nhận khôi phục cơ sở dữ liệu"
+        maxWidth="max-w-lg"
+      >
+        <div className="space-y-4 text-xs text-slate-700">
+          <p className="leading-relaxed">
+            Thao tác này sẽ <strong>thay thế toàn bộ dữ liệu hiện tại</strong> (danh sách sinh viên, khảo sát, câu hỏi, phản hồi và nhật ký) bằng nội dung trong file sao lưu:
+          </p>
+          <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 font-mono text-amber-900 break-all">
+            {restoreFile?.name || '—'}
+          </div>
+          <p className="text-[11px] text-slate-500">
+            Hệ thống sẽ kiểm tra cấu trúc bảng và đảm bảo file có ít nhất 1 tài khoản Quản trị viên hoạt động trước khi ghi đè trong 1 transaction an toàn.
+          </p>
+          <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-200">
+            <button
+              type="button"
+              onClick={() => {
+                setShowRestoreModal(false);
+                setRestoreFile(null);
+              }}
+              disabled={restoringDb}
+              className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold hover:bg-slate-50 transition cursor-pointer"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmRestoreDb}
+              disabled={restoringDb}
+              className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-sm transition cursor-pointer disabled:opacity-50"
+            >
+              {restoringDb ? 'Đang khôi phục...' : 'Xác nhận khôi phục'}
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       <Modal
         isOpen={showDemoModal}

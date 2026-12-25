@@ -1,11 +1,17 @@
 const express = require('express');
+const multer = require('multer');
 const db = require('../config/db');
 const emailReminderService = require('../services/emailReminderService');
 const alertService = require('../services/alertService');
 const demoSurveyGeneratorService = require('../services/demoSurveyGeneratorService');
+const dbBackupService = require('../services/dbBackupService');
 const { authenticateToken, authorizeRoles } = require('../middlewares/authMiddleware');
 
 const router = express.Router();
+const uploadBackup = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 50 * 1024 * 1024 }
+});
 
 router.use(authenticateToken);
 router.use(authorizeRoles('ADMIN'));
@@ -90,6 +96,34 @@ router.post('/generate-demo-data', async (req, res, next) => {
     });
   } catch (error) {
     next(error);
+  }
+});
+
+router.get('/backup-db', (req, res, next) => {
+  try {
+    const { buffer, filename } = dbBackupService.createBackupBuffer();
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', buffer.length);
+    return res.status(200).send(buffer);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post('/restore-db', uploadBackup.single('file'), (req, res, next) => {
+  try {
+    if (!req.file || !req.file.buffer) {
+      throw { statusCode: 400, message: 'Vui lòng chọn file sao lưu SQLite (.db) để tải lên.' };
+    }
+    const stats = dbBackupService.restoreFromBuffer(req.file.buffer, req.user);
+    return res.status(200).json({
+      success: true,
+      message: `Đã khôi phục CSDL thành công (${stats.students} sinh viên, ${stats.surveys} khảo sát, ${stats.responses} phản hồi).`,
+      data: stats
+    });
+  } catch (error) {
+    return next(error);
   }
 });
 

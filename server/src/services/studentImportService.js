@@ -437,6 +437,9 @@ class StudentImportService {
     let updated = 0;
     let unchanged = 0;
     const nowIso = new Date().toISOString();
+    const randomHash = validRows.some((item) => item.action === 'CREATE')
+      ? bcrypt.hashSync(crypto.randomBytes(24).toString('hex'), 10)
+      : null;
 
     db.transaction((tx) => {
       const insertStmt = tx.db.prepare(`
@@ -457,7 +460,6 @@ class StudentImportService {
       for (const item of validRows) {
         const d = item.data;
         if (item.action === 'CREATE') {
-          const randomHash = bcrypt.hashSync(crypto.randomBytes(24).toString('hex'), 10);
           insertStmt.run(
             d.student_code,
             d.email,

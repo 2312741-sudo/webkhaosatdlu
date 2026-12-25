@@ -11,6 +11,7 @@ const studentImportService = require('../src/services/studentImportService');
 const emailReminderService = require('../src/services/emailReminderService');
 const alertService = require('../src/services/alertService');
 const demoSurveyGeneratorService = require('../src/services/demoSurveyGeneratorService');
+const dbBackupService = require('../src/services/dbBackupService');
 const app = require('../src/server');
 const { generateSurveyExcel } = require('../src/utils/excelGenerator');
 const { generateSurveyPdf } = require('../src/utils/pdfGenerator');
@@ -740,6 +741,23 @@ async function runTests() {
   assert(hk2Analytics.summary.overall_satisfaction_score > 0, 'Điểm trung bình thống kê khảo sát mẫu phải > 0');
   assert(hk2Analytics.identity_breakdown.all.count > 0, 'identity_breakdown.all phải > 0');
   console.log(`  - Tạo 4 khảo sát mới, +${genFirst.responses_added} phản hồi (công khai: ${genFirst.public_responses_added}, ẩn danh: ${genFirst.anonymous_responses_added}), idempotent & analytics OK`);
+
+  // Kiểm tra sao lưu & khôi phục CSDL SQLite (.db)
+  const backup = dbBackupService.createBackupBuffer();
+  assert(backup.buffer && backup.buffer.length > 4096, 'File sao lưu SQLite phải có kích thước > 4096 bytes');
+  assert.strictEqual(backup.buffer.subarray(0, 16).toString('ascii'), 'SQLite format 3\0', 'Header file sao lưu phải là SQLite format 3');
+  await expectError(async () => dbBackupService.restoreFromBuffer(Buffer.from('not a sqlite db'), adminAuth.user), 400);
+
+  const countBeforeDelete = Number(db.get('SELECT COUNT(*) as cnt FROM survey_responses').cnt);
+  db.run('DELETE FROM surveys WHERE id = ?', [hk2Survey.id]);
+  assert(!db.get('SELECT id FROM surveys WHERE id = ?', [hk2Survey.id]), 'Khảo sát HK2 phải đã bị xóa trước khi khôi phục');
+
+  const restoreStats = dbBackupService.restoreFromBuffer(backup.buffer, adminAuth.user);
+  assert(db.get('SELECT id FROM surveys WHERE id = ?', [hk2Survey.id]), 'Khôi phục phải đưa lại khảo sát HK2 đã xóa');
+  assert.strictEqual(restoreStats.responses, countBeforeDelete, 'Số lượng phản hồi sau khôi phục phải khớp tuyệt đối');
+  const fkState = db.get('PRAGMA foreign_keys');
+  assert.strictEqual(Number(fkState.foreign_keys), 1, 'PRAGMA foreign_keys phải được bật lại sau khi khôi phục');
+  console.log(`  - Sao lưu (${backup.buffer.length} bytes) & khôi phục CSDL SQLite nguyên vẹn, kiểm tra header & foreign_keys OK`);
   console.log('Module 9 PASS\n');
 
   console.log('Tất cả 10 nhóm kiểm thử đã qua.');
