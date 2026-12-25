@@ -129,7 +129,7 @@ export default function GoogleCallbackPage() {
       console.error('Lỗi xác thực Google:', err);
       const resData = err.response?.data;
       if (resData?.code === 'NOT_IN_ROSTER' || resData?.code === 'STUDENT_DROPPED') {
-        const fallbackContact = import.meta.env.VITE_ADMIN_CONTACT_EMAIL || 'khaosat@dlu.edu.vn';
+        const fallbackContact = import.meta.env.VITE_ADMIN_CONTACT_EMAIL || '2312741@dlu.edu.vn';
         setRejectedInfo({
           code: resData.code,
           message: resData.message,

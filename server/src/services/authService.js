@@ -7,7 +7,7 @@ const { logAction } = require('../utils/auditLogger');
 
 class AuthService {
   getAdminContactEmail() {
-    return (process.env.ADMIN_CONTACT_EMAIL || 'khaosat@dlu.edu.vn').trim();
+    return (process.env.ADMIN_CONTACT_EMAIL || '2312741@dlu.edu.vn').trim();
   }
 
   /**

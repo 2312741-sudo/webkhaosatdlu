@@ -2,6 +2,7 @@ const express = require('express');
 const db = require('../config/db');
 const emailReminderService = require('../services/emailReminderService');
 const alertService = require('../services/alertService');
+const demoSurveyGeneratorService = require('../services/demoSurveyGeneratorService');
 const { authenticateToken, authorizeRoles } = require('../middlewares/authMiddleware');
 
 const router = express.Router();
@@ -68,6 +69,24 @@ router.post('/test-alert', async (req, res, next) => {
         ...result,
         has_target: hasTarget
       }
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/generate-demo-data', async (req, res, next) => {
+  try {
+    const result = await demoSurveyGeneratorService.generateDemoSurveysAndResponses(req.user);
+    const message =
+      result.surveys_created > 0 || result.responses_added > 0
+        ? `Đã tạo ${result.surveys_created} khảo sát mới và bổ sung ${result.responses_added} lượt phản hồi (${result.public_responses_added} công khai, ${result.anonymous_responses_added} ẩn danh).`
+        : 'Các khảo sát mẫu đã tồn tại và không có phản hồi mới nào cần bổ sung.';
+
+    res.status(200).json({
+      success: true,
+      message,
+      data: result
     });
   } catch (error) {
     next(error);

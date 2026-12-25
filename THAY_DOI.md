@@ -81,12 +81,12 @@ Sử dụng `ensureColumn` kiểm tra `PRAGMA table_info` trước khi `ALTER TA
 ## 4. Biến môi trường mới
 
 ### Render (Backend)
-- `ADMIN_CONTACT_EMAIL=khaosat@dlu.edu.vn` — email liên hệ quản trị viên hiển thị khi sinh viên chưa có trong danh sách.
+- `ADMIN_CONTACT_EMAIL=2312741@dlu.edu.vn` — email liên hệ quản trị viên hiển thị khi sinh viên chưa có trong danh sách.
 - `ALERT_EMAILS=2312741@dlu.edu.vn` — danh sách email nhận cảnh báo khi quét nhắc hạn lỗi hoặc API gặp lỗi 5xx.
 - `ALERT_WEBHOOK_URL=` — webhook Discord nhận cảnh báo lỗi (tùy chọn).
 
 ### Vercel (Frontend)
-- `VITE_ADMIN_CONTACT_EMAIL=khaosat@dlu.edu.vn` — email hiển thị trên trang đăng nhập và hộp thoại hồ sơ chỉ xem.
+- `VITE_ADMIN_CONTACT_EMAIL=2312741@dlu.edu.vn` — email hiển thị trên trang đăng nhập và hộp thoại hồ sơ chỉ xem.
 
 ---
 

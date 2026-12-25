@@ -49,7 +49,7 @@ export default function Footer() {
               </li>
               <li className="flex items-center gap-2">
                 <Mail className="w-4 h-4 text-dlu-accent flex-shrink-0" />
-                <span>Email: <strong className="text-white font-mono">it@dlu.edu.vn</strong> | <strong className="text-white font-mono">khaosat@dlu.edu.vn</strong></span>
+                <span>Email: <strong className="text-white font-mono">it@dlu.edu.vn</strong> | <strong className="text-white font-mono">{import.meta.env.VITE_ADMIN_CONTACT_EMAIL || '2312741@dlu.edu.vn'}</strong></span>
               </li>
               <li className="flex items-center gap-2">
                 <Phone className="w-4 h-4 text-dlu-accent flex-shrink-0" />

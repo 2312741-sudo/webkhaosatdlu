@@ -60,7 +60,7 @@ cd client && npm run build
 | `TRUST_PROXY` | Đặt `1` khi chạy sau proxy (Render) | `1` |
 | `ADMIN_EMAILS` | Danh sách email bootstrap quyền ADMIN | `2312741@dlu.edu.vn` |
 | `STAFF_EMAILS` | Danh sách email bootstrap quyền STAFF | Trống |
-| `ADMIN_CONTACT_EMAIL` | Email hiển thị khi sinh viên chưa có trong danh sách | `khaosat@dlu.edu.vn` |
+| `ADMIN_CONTACT_EMAIL` | Email hiển thị khi sinh viên chưa có trong danh sách | `2312741@dlu.edu.vn` |
 | `BREVO_API_KEY` | Khóa API Brevo gửi email (ưu tiên 1) | Trống -> chuyển Resend/SMTP/SIMULATED |
 | `RESEND_API_KEY` | Khóa API Resend (ưu tiên 2) | Trống |
 | `MAIL_FROM_EMAIL` | Email người gửi đã xác thực | Dùng chung cho Brevo/Resend/SMTP |
@@ -75,7 +75,7 @@ cd client && npm run build
 |---|---|---|
 | `VITE_API_URL` | URL máy chủ Backend API | `/api` |
 | `VITE_GOOGLE_CLIENT_ID` | Google OAuth Client ID | Bắt buộc cho SSO thật |
-| `VITE_ADMIN_CONTACT_EMAIL` | Email liên hệ hiển thị trên màn hình từ chối đăng nhập | `khaosat@dlu.edu.vn` |
+| `VITE_ADMIN_CONTACT_EMAIL` | Email liên hệ hiển thị trên màn hình từ chối đăng nhập | `2312741@dlu.edu.vn` |
 
 ---
 

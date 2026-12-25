@@ -151,10 +151,10 @@ export default function LoginPage() {
                   <p className="text-[11px] text-slate-500 text-center mt-2.5 leading-relaxed">
                     Chỉ sinh viên có trong danh sách của Khoa mới đăng nhập được. Cần hỗ trợ:{' '}
                     <a
-                      href={`mailto:${import.meta.env.VITE_ADMIN_CONTACT_EMAIL || 'khaosat@dlu.edu.vn'}`}
+                      href={`mailto:${import.meta.env.VITE_ADMIN_CONTACT_EMAIL || '2312741@dlu.edu.vn'}`}
                       className="text-dlu-primary font-semibold underline"
                     >
-                      {import.meta.env.VITE_ADMIN_CONTACT_EMAIL || 'khaosat@dlu.edu.vn'}
+                      {import.meta.env.VITE_ADMIN_CONTACT_EMAIL || '2312741@dlu.edu.vn'}
                     </a>
                   </p>
                 </div>

@@ -10,6 +10,7 @@ const userService = require('../src/services/userService');
 const studentImportService = require('../src/services/studentImportService');
 const emailReminderService = require('../src/services/emailReminderService');
 const alertService = require('../src/services/alertService');
+const demoSurveyGeneratorService = require('../src/services/demoSurveyGeneratorService');
 const app = require('../src/server');
 const { generateSurveyExcel } = require('../src/utils/excelGenerator');
 const { generateSurveyPdf } = require('../src/utils/pdfGenerator');
@@ -704,7 +705,44 @@ async function runTests() {
   console.log('  - Ghi nhận PARTIAL, throttle cảnh báo 30 phút và GET /api/health trả status ok chính xác');
   console.log('Module 8 PASS\n');
 
-  console.log('Tất cả 9 nhóm kiểm thử đã qua.');
+  console.log('Kiểm tra Module 9: Sinh khảo sát & phản hồi mẫu (công khai + ẩn danh)...');
+  const genFirst = await demoSurveyGeneratorService.generateDemoSurveysAndResponses(adminAuth.user);
+  assert.strictEqual(genFirst.surveys_created, 4, 'Phải tạo đúng 4 khảo sát mẫu mới');
+  assert(genFirst.responses_added > 0, 'Phải thêm phản hồi mẫu');
+  assert(genFirst.public_responses_added > 0, 'Phải có phản hồi công khai');
+  assert(genFirst.anonymous_responses_added > 0, 'Phải có phản hồi ẩn danh');
+
+  const deferredRow = db.get("SELECT id FROM users WHERE student_code = '2211290'");
+  if (deferredRow) {
+    const deferredRespCount = db.get('SELECT COUNT(*) as cnt FROM survey_responses WHERE student_id = ?', [deferredRow.id]);
+    assert.strictEqual(Number(deferredRespCount.cnt), 0, 'Không được sinh phản hồi cho sinh viên bảo lưu');
+  }
+
+  const leakedIp = db.get('SELECT COUNT(*) as cnt FROM survey_responses WHERE COALESCE(is_anonymous, 0) = 1 AND ip_address IS NOT NULL');
+  assert.strictEqual(Number(leakedIp.cnt), 0, 'Phản hồi ẩn danh không được lưu địa chỉ IP');
+
+  const demoAnonSurvey = db.get("SELECT id FROM surveys WHERE access_token = 'dlu-an-danh-moi-truong-hoc-tap-2026'");
+  assert(demoAnonSurvey, 'Phải có khảo sát ẩn danh bắt buộc');
+  const anonSurveyCounts = db.get(`
+    SELECT SUM(CASE WHEN COALESCE(is_anonymous, 0) = 0 THEN 1 ELSE 0 END) as pub_cnt,
+           SUM(CASE WHEN COALESCE(is_anonymous, 0) = 1 THEN 1 ELSE 0 END) as anon_cnt
+    FROM survey_responses WHERE survey_id = ?
+  `, [demoAnonSurvey.id]);
+  assert.strictEqual(Number(anonSurveyCounts.pub_cnt || 0), 0, 'Khảo sát ẩn danh bắt buộc không được có phản hồi công khai');
+  assert(Number(anonSurveyCounts.anon_cnt || 0) > 0, 'Khảo sát ẩn danh bắt buộc phải có phản hồi ẩn danh');
+
+  const genSecond = await demoSurveyGeneratorService.generateDemoSurveysAndResponses(adminAuth.user);
+  assert.strictEqual(genSecond.surveys_created, 0, 'Gọi lại lần 2 không được tạo trùng khảo sát');
+  assert.strictEqual(genSecond.responses_added, 0, 'Gọi lại lần 2 không được thêm trùng phản hồi');
+
+  const hk2Survey = db.get("SELECT id FROM surveys WHERE access_token = 'dlu-cntt-giangday-hk2-2026'");
+  const hk2Analytics = await analyticsService.getSurveyAnalytics(hk2Survey.id);
+  assert(hk2Analytics.summary.overall_satisfaction_score > 0, 'Điểm trung bình thống kê khảo sát mẫu phải > 0');
+  assert(hk2Analytics.identity_breakdown.all.count > 0, 'identity_breakdown.all phải > 0');
+  console.log(`  - Tạo 4 khảo sát mới, +${genFirst.responses_added} phản hồi (công khai: ${genFirst.public_responses_added}, ẩn danh: ${genFirst.anonymous_responses_added}), idempotent & analytics OK`);
+  console.log('Module 9 PASS\n');
+
+  console.log('Tất cả 10 nhóm kiểm thử đã qua.');
 }
 
 runTests().catch(err => {

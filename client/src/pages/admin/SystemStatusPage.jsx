@@ -1,10 +1,17 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../../services/api';
 import { useToast } from '../../contexts/ToastContext';
 import Modal from '../../components/common/Modal';
 import DashboardLayout from '../../components/layout/DashboardLayout';
 import { formatSurveyDateTime } from '../../utils/dateTime';
-import { Activity, Bell, Play, RefreshCw } from 'lucide-react';
+import { Activity, BarChart3, Bell, Database, Play, RefreshCw } from 'lucide-react';
+
+const SURVEY_STATUS_META = {
+  PUBLISHED: { label: 'Đang mở', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  CLOSED: { label: 'Đã đóng', cls: 'bg-slate-100 text-slate-700 border-slate-200' },
+  DRAFT: { label: 'Nháp', cls: 'bg-amber-50 text-amber-800 border-amber-200' }
+};
 
 const JOB_STATUS_META = {
   SUCCESS: { label: 'Thành công', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
@@ -21,6 +28,9 @@ export default function SystemStatusPage() {
   const [scanning, setScanning] = useState(false);
   const [sendingAlert, setSendingAlert] = useState(false);
   const [selectedError, setSelectedError] = useState(null);
+  const [showDemoModal, setShowDemoModal] = useState(false);
+  const [generatingDemo, setGeneratingDemo] = useState(false);
+  const [demoResult, setDemoResult] = useState(null);
 
   useEffect(() => {
     fetchStatus();
@@ -70,6 +80,22 @@ export default function SystemStatusPage() {
       toastError(err.response?.data?.message || 'Không thể gửi cảnh báo thử.');
     } finally {
       setSendingAlert(false);
+    }
+  };
+
+  const handleGenerateDemoData = async () => {
+    setGeneratingDemo(true);
+    try {
+      const res = await api.post('/system/generate-demo-data');
+      if (res.data?.success) {
+        setDemoResult(res.data.data);
+        setShowDemoModal(false);
+        success(res.data.message);
+      }
+    } catch (err) {
+      toastError(err.response?.data?.message || 'Không thể tạo khảo sát & dữ liệu phản hồi mẫu.');
+    } finally {
+      setGeneratingDemo(false);
     }
   };
 
@@ -252,8 +278,154 @@ export default function SystemStatusPage() {
               <div className="p-8 text-center text-xs text-slate-500">Chưa ghi nhận lỗi hệ thống nào.</div>
             )}
           </div>
+
+          {/* Tạo khảo sát & dữ liệu phản hồi mẫu theo danh sách sinh viên */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Database className="w-4 h-4 text-dlu-primary" />
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Tạo khảo sát & dữ liệu phản hồi mẫu theo danh sách sinh viên
+                  </h2>
+                </div>
+                <p className="text-xs text-slate-500 mt-1">
+                  Tạo 4 khảo sát thực tế (bao gồm cả khảo sát bắt buộc ẩn danh) và bổ sung lượt nộp công khai lẫn ẩn danh từ toàn bộ sinh viên đang học hiện có. Không ghi đè phản hồi cũ.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDemoModal(true)}
+                disabled={generatingDemo}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-dlu-primary hover:bg-dlu-hover text-white text-xs font-bold shadow-sm transition cursor-pointer whitespace-nowrap disabled:opacity-50"
+              >
+                <Database className="w-4 h-4 text-dlu-accent" />
+                <span>{generatingDemo ? 'Đang khởi tạo...' : 'Tạo khảo sát & kết quả mẫu'}</span>
+              </button>
+            </div>
+
+            {demoResult && (
+              <div className="p-5 space-y-4">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <div className="text-[11px] font-bold text-slate-500">SV đang học</div>
+                    <div className="text-lg font-black text-slate-900 tabular-nums">{demoResult.total_studying_students}</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <div className="text-[11px] font-bold text-slate-500">Khảo sát mới</div>
+                    <div className="text-lg font-black text-dlu-primary tabular-nums">{demoResult.surveys_created}</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                    <div className="text-[11px] font-bold text-emerald-700">Phản hồi công khai (+)</div>
+                    <div className="text-lg font-black text-emerald-800 tabular-nums">{demoResult.public_responses_added}</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
+                    <div className="text-[11px] font-bold text-amber-800">Phản hồi ẩn danh (+)</div>
+                    <div className="text-lg font-black text-amber-900 tabular-nums">{demoResult.anonymous_responses_added}</div>
+                  </div>
+                </div>
+
+                {demoResult.details && demoResult.details.length > 0 && (
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
+                          <th className="py-2.5 px-4">Khảo sát</th>
+                          <th className="py-2.5 px-3">Trạng thái</th>
+                          <th className="py-2.5 px-3 text-center">Mới thêm</th>
+                          <th className="py-2.5 px-3 text-center">Tổng lượt</th>
+                          <th className="py-2.5 px-3 text-center">Công khai</th>
+                          <th className="py-2.5 px-3 text-center">Ẩn danh</th>
+                          <th className="py-2.5 px-3 text-right">Thống kê</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {demoResult.details.map((item) => {
+                          const sMeta = SURVEY_STATUS_META[item.status] || SURVEY_STATUS_META.PUBLISHED;
+                          return (
+                            <tr key={item.survey_id} className="hover:bg-slate-50/70">
+                              <td className="py-2.5 px-4 font-semibold text-slate-900 max-w-sm">
+                                <div>{item.title}</div>
+                                {item.forced_anonymous && (
+                                  <span className="inline-block mt-0.5 text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                                    Ẩn danh bắt buộc
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3 whitespace-nowrap">
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${sMeta.cls}`}>
+                                  {sMeta.label}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3 text-center tabular-nums font-bold text-dlu-primary">
+                                +{item.added_responses}
+                              </td>
+                              <td className="py-2.5 px-3 text-center tabular-nums font-bold text-slate-900">
+                                {item.total_responses}
+                              </td>
+                              <td className="py-2.5 px-3 text-center tabular-nums text-emerald-700">
+                                {item.total_public}
+                              </td>
+                              <td className="py-2.5 px-3 text-center tabular-nums text-amber-800">
+                                {item.total_anonymous}
+                              </td>
+                              <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                <Link
+                                  to={`/staff/surveys/${item.survey_id}/analytics`}
+                                  className="inline-flex items-center gap-1 text-dlu-primary hover:underline font-bold"
+                                >
+                                  <BarChart3 className="w-3.5 h-3.5" />
+                                  <span>Xem biểu đồ</span>
+                                </Link>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       ) : null}
+
+      <Modal
+        isOpen={showDemoModal}
+        onClose={() => !generatingDemo && setShowDemoModal(false)}
+        title="Xác nhận tạo khảo sát & kết quả mẫu"
+        maxWidth="max-w-lg"
+      >
+        <div className="space-y-4 text-xs text-slate-700">
+          <p className="leading-relaxed">
+            Hệ thống sẽ kiểm tra danh sách sinh viên đang học hiện có trong cơ sở dữ liệu và thực hiện các thao tác an toàn sau (không xóa hay ghi đè phản hồi đã nộp):
+          </p>
+          <ul className="list-disc pl-5 space-y-1.5 leading-relaxed">
+            <li>Tạo mới <strong>4 phiếu khảo sát DLU</strong> (nếu chưa tồn tại): giảng dạy chuyên ngành CNTT, khảo sát ẩn danh bắt buộc 100%, thực tập K46–K47 và tổng kết Đoàn - Hội (đã đóng).</li>
+            <li>Sinh ngẫu nhiên có trọng số các lượt nộp <strong>công khai và ẩn danh</strong> (không lưu IP cho lượt ẩn danh) cho 4 khảo sát mới và bổ sung cho 2 khảo sát mẫu có sẵn.</li>
+            <li>Có thể bấm lại nhiều lần an toàn: hệ thống tự bỏ qua các khảo sát và sinh viên đã nộp bài.</li>
+          </ul>
+          <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-200">
+            <button
+              type="button"
+              onClick={() => setShowDemoModal(false)}
+              disabled={generatingDemo}
+              className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold hover:bg-slate-50 transition cursor-pointer"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              onClick={handleGenerateDemoData}
+              disabled={generatingDemo}
+              className="px-4 py-2 rounded-xl bg-dlu-primary hover:bg-dlu-hover text-white font-bold shadow-sm transition cursor-pointer disabled:opacity-50"
+            >
+              {generatingDemo ? 'Đang khởi tạo...' : 'Xác nhận tạo dữ liệu'}
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       <Modal
         isOpen={!!selectedError}

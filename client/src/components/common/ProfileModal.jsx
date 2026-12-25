@@ -26,7 +26,7 @@ export default function ProfileModal({ isOpen, onClose }) {
   if (!user) return null;
 
   const isStudent = user.role === 'STUDENT';
-  const contactEmail = import.meta.env.VITE_ADMIN_CONTACT_EMAIL || 'khaosat@dlu.edu.vn';
+  const contactEmail = import.meta.env.VITE_ADMIN_CONTACT_EMAIL || '2312741@dlu.edu.vn';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
