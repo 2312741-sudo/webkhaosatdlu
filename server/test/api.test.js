@@ -769,6 +769,47 @@ async function runTests() {
   const staffAdminLeft = db.get("SELECT COUNT(*) as cnt FROM users WHERE role IN ('ADMIN', 'STAFF')");
   assert(Number(staffAdminLeft.cnt) >= 4, 'Tài khoản ADMIN và STAFF phải được giữ nguyên');
   console.log(`  - Xóa ${delSampleRes.deleted_students} SV mẫu (${delSampleRes.deleted_responses} phản hồi kèm theo), giữ nguyên Admin/Staff OK`);
+
+  // Kiểm tra mặc định ALERT_EMAILS, Resend sandbox & xóa Staff vướng FOREIGN KEY surveys.created_by
+  const prevAlertEmails = process.env.ALERT_EMAILS;
+  const prevAdminEmails = process.env.ADMIN_EMAILS;
+  delete process.env.ALERT_EMAILS;
+  delete process.env.ADMIN_EMAILS;
+  assert.deepStrictEqual(alertService.getAlertEmails(), ['2312741@dlu.edu.vn'], 'ALERT_EMAILS trống phải mặc định 2312741@dlu.edu.vn');
+  if (prevAlertEmails !== undefined) process.env.ALERT_EMAILS = prevAlertEmails;
+  if (prevAdminEmails !== undefined) process.env.ADMIN_EMAILS = prevAdminEmails;
+
+  const savedFetch = global.fetch;
+  const prevResendKey = process.env.RESEND_API_KEY;
+  const prevBrevoKey = process.env.BREVO_API_KEY;
+  const prevMailFrom = process.env.MAIL_FROM_EMAIL;
+  delete process.env.BREVO_API_KEY;
+  delete process.env.MAIL_FROM_EMAIL;
+  process.env.RESEND_API_KEY = 're_sandbox_test';
+  let resendCalls = 0;
+  global.fetch = async () => {
+    resendCalls++;
+    return { ok: true, status: 200, json: async () => ({ id: 're_sb_1' }) };
+  };
+  const sbOwnerRes = await emailReminderService.dispatchEmail({ to: '2312741@dlu.edu.vn', subject: 'Test', html: '<p>Hi</p>' });
+  assert.strictEqual(sbOwnerRes.status, 'SENT', 'Resend sandbox phải gửi thật tới 2312741@dlu.edu.vn');
+  assert.strictEqual(resendCalls, 1);
+  const sbOtherRes = await emailReminderService.dispatchEmail({ to: '2212338@dlu.edu.vn', subject: 'Test', html: '<p>Hi</p>' });
+  assert.strictEqual(sbOtherRes.status, 'SIMULATED', 'Resend sandbox phải mô phỏng cho email SV khác để tránh lỗi 403');
+  assert.strictEqual(sbOtherRes.errorMessage, null);
+  assert.strictEqual(resendCalls, 1, 'Không được gọi API Resend cho email ngoài whitelist sandbox');
+  global.fetch = savedFetch;
+  if (prevResendKey !== undefined) process.env.RESEND_API_KEY = prevResendKey; else delete process.env.RESEND_API_KEY;
+  if (prevBrevoKey !== undefined) process.env.BREVO_API_KEY = prevBrevoKey;
+  if (prevMailFrom !== undefined) process.env.MAIL_FROM_EMAIL = prevMailFrom;
+
+  const staffSurveyCountBefore = Number(db.get('SELECT COUNT(*) as cnt FROM surveys WHERE created_by = 2').cnt);
+  assert(staffSurveyCountBefore > 0, 'Cán bộ ID 2 phải có khảo sát để kiểm thử chuyển quyền created_by');
+  await userService.deleteUser(2, adminAuth.user);
+  assert(!db.get('SELECT id FROM users WHERE id = 2'), 'Cán bộ ID 2 phải đã bị xóa không lỗi khóa ngoại');
+  const staffSurveyCountAfter = Number(db.get('SELECT COUNT(*) as cnt FROM surveys WHERE created_by = 2').cnt);
+  assert.strictEqual(staffSurveyCountAfter, 0, 'Khảo sát của Cán bộ đã xóa phải được chuyển sang Admin');
+  console.log(`  - Mặc định ALERT_EMAILS, Resend Sandbox & xóa Cán bộ chuyển quyền ${staffSurveyCountBefore} khảo sát sang Admin OK`);
   console.log('Module 9 PASS\n');
 
   console.log('Tất cả 10 nhóm kiểm thử đã qua.');

@@ -5,7 +5,7 @@ import { useToast } from '../../contexts/ToastContext';
 import Modal from '../../components/common/Modal';
 import DashboardLayout from '../../components/layout/DashboardLayout';
 import { formatSurveyDateTime } from '../../utils/dateTime';
-import { Activity, BarChart3, Bell, Database, Download, Play, RefreshCw, Upload } from 'lucide-react';
+import { Activity, BarChart3, Bell, Database, Download, Play, RefreshCw, Trash2, Upload } from 'lucide-react';
 
 const SURVEY_STATUS_META = {
   PUBLISHED: { label: 'Đang mở', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
@@ -35,6 +35,7 @@ export default function SystemStatusPage() {
   const [restoreFile, setRestoreFile] = useState(null);
   const [showRestoreModal, setShowRestoreModal] = useState(false);
   const [restoringDb, setRestoringDb] = useState(false);
+  const [clearingErrors, setClearingErrors] = useState(false);
   const restoreInputRef = useRef(null);
 
   useEffect(() => {
@@ -75,7 +76,7 @@ export default function SystemStatusPage() {
     try {
       const res = await api.post('/system/test-alert');
       if (res.data?.success) {
-        if (res.data.data?.has_target) {
+        if (res.data.data?.has_target && !res.data.data?.delivery_failed) {
           success(res.data.message);
         } else {
           toastError(res.data.message);
@@ -85,6 +86,21 @@ export default function SystemStatusPage() {
       toastError(err.response?.data?.message || 'Không thể gửi cảnh báo thử.');
     } finally {
       setSendingAlert(false);
+    }
+  };
+
+  const handleClearErrors = async () => {
+    setClearingErrors(true);
+    try {
+      const res = await api.delete('/system/errors');
+      if (res.data?.success) {
+        success(res.data.message || 'Đã xóa nhật ký lỗi hệ thống.');
+        await fetchStatus();
+      }
+    } catch (err) {
+      toastError(err.response?.data?.message || 'Không thể xóa nhật ký lỗi hệ thống.');
+    } finally {
+      setClearingErrors(false);
     }
   };
 
@@ -292,11 +308,24 @@ export default function SystemStatusPage() {
 
           {/* Bảng 50 lỗi gần nhất */}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200">
-              <h2 className="text-sm font-bold text-slate-900">
-                50 lỗi hệ thống gần nhất ({statusData.system_errors?.length || 0})
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">Bấm vào một dòng để xem chi tiết kỹ thuật.</p>
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  50 lỗi hệ thống gần nhất ({statusData.system_errors?.length || 0})
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">Bấm vào một dòng để xem chi tiết kỹ thuật.</p>
+              </div>
+              {statusData.system_errors && statusData.system_errors.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearErrors}
+                  disabled={clearingErrors}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition cursor-pointer whitespace-nowrap disabled:opacity-50"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{clearingErrors ? 'Đang xóa...' : 'Xóa nhật ký lỗi'}</span>
+                </button>
+              )}
             </div>
 
             {statusData.system_errors && statusData.system_errors.length > 0 ? (

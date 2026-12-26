@@ -223,8 +223,19 @@ class UserService {
       throw { statusCode: 404, message: 'Người dùng không tồn tại.' };
     }
 
-    db.run('DELETE FROM users WHERE id = ?', [userId]);
-    logAction(adminUser.id, 'DELETE_USER', 'USER', userId, `Xóa tài khoản: ${user.email}`);
+    let reassignedSurveys = 0;
+    db.transaction((tx) => {
+      const reassigned = tx.run(
+        'UPDATE surveys SET created_by = ?, updated_at = CURRENT_TIMESTAMP WHERE created_by = ?',
+        [adminUser.id, userId]
+      );
+      reassignedSurveys = Number(reassigned.changes || 0);
+      tx.run('DELETE FROM survey_responses WHERE student_id = ?', [userId]);
+      tx.run('DELETE FROM users WHERE id = ?', [userId]);
+    });
+
+    const reassignNote = reassignedSurveys > 0 ? ` (chuyển quyền ${reassignedSurveys} khảo sát sang Admin)` : '';
+    logAction(adminUser.id, 'DELETE_USER', 'USER', userId, `Xóa tài khoản: ${user.email}${reassignNote}`);
 
     return { message: 'Đã xóa tài khoản.' };
   }

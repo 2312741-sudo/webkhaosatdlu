@@ -6,6 +6,7 @@ const alertService = require('../services/alertService');
 const demoSurveyGeneratorService = require('../services/demoSurveyGeneratorService');
 const dbBackupService = require('../services/dbBackupService');
 const { authenticateToken, authorizeRoles } = require('../middlewares/authMiddleware');
+const { logAction } = require('../utils/auditLogger');
 
 const router = express.Router();
 const uploadBackup = multer({
@@ -63,17 +64,28 @@ router.post('/test-alert', async (req, res, next) => {
       { bypassThrottle: true }
     );
 
-    const hasTarget = alertService.getAlertEmails().length > 0 || Boolean((process.env.ALERT_WEBHOOK_URL || '').trim());
-    const message = hasTarget
-      ? `Đã gửi cảnh báo thử (${result.emailCount} email, webhook: ${result.webhookSent ? 'đã gửi' : 'chưa cấu hình hoặc lỗi'}).`
-      : 'Chưa cấu hình ALERT_EMAILS hoặc ALERT_WEBHOOK_URL trên máy chủ.';
+    const alertEmails = alertService.getAlertEmails();
+    const hasWebhook = Boolean((process.env.ALERT_WEBHOOK_URL || '').trim());
+    const hasTarget = alertEmails.length > 0 || hasWebhook;
+    const deliveryFailed = hasTarget && result.emailFailedCount > 0 && result.emailCount === 0 && !result.webhookSent;
+
+    let message;
+    if (!hasTarget) {
+      message = 'Chưa cấu hình ALERT_EMAILS hoặc ALERT_WEBHOOK_URL trên máy chủ.';
+    } else if (deliveryFailed) {
+      message = `Gửi email cảnh báo thất bại: ${result.firstError || 'Lỗi không xác định'}`;
+    } else {
+      const targetText = alertEmails.length > 0 ? alertEmails.join(', ') : 'webhook';
+      message = `Đã gửi cảnh báo thử tới ${targetText} (${result.emailCount} email${result.emailFailedCount > 0 ? `, ${result.emailFailedCount} lỗi` : ''}, webhook: ${result.webhookSent ? 'đã gửi' : 'chưa cấu hình hoặc lỗi'}).`;
+    }
 
     res.status(200).json({
       success: true,
       message,
       data: {
         ...result,
-        has_target: hasTarget
+        has_target: hasTarget,
+        delivery_failed: deliveryFailed
       }
     });
   } catch (error) {
@@ -121,6 +133,21 @@ router.post('/restore-db', uploadBackup.single('file'), (req, res, next) => {
       success: true,
       message: `Đã khôi phục CSDL thành công (${stats.students} sinh viên, ${stats.surveys} khảo sát, ${stats.responses} phản hồi).`,
       data: stats
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.delete('/errors', (req, res, next) => {
+  try {
+    const info = db.run('DELETE FROM system_errors');
+    const deleted = Number(info.changes || 0);
+    logAction(req.user?.id || null, 'CLEAR_SYSTEM_ERRORS', 'SYSTEM', null, `Xóa ${deleted} dòng nhật ký lỗi hệ thống`);
+    return res.status(200).json({
+      success: true,
+      message: 'Đã xóa toàn bộ nhật ký lỗi hệ thống.',
+      data: { deleted }
     });
   } catch (error) {
     return next(error);

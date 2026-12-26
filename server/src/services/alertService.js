@@ -18,7 +18,8 @@ class AlertService {
   }
 
   getAlertEmails() {
-    return (process.env.ALERT_EMAILS || '')
+    const raw = (process.env.ALERT_EMAILS || '').trim() || (process.env.ADMIN_EMAILS || '').trim() || '2312741@dlu.edu.vn';
+    return raw
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
@@ -106,14 +107,23 @@ class AlertService {
     `.trim();
 
     let emailCount = 0;
+    let emailFailedCount = 0;
+    let firstError = null;
     let webhookSent = false;
 
     const alertEmails = this.getAlertEmails();
     for (const to of alertEmails) {
       try {
-        await mailTransport.dispatchEmail({ to, subject, html });
-        emailCount++;
+        const res = await mailTransport.dispatchEmail({ to, subject, html });
+        if (res && res.status === 'FAILED') {
+          emailFailedCount++;
+          if (!firstError) firstError = res.errorMessage || 'Lỗi gửi email cảnh báo';
+        } else {
+          emailCount++;
+        }
       } catch (err) {
+        emailFailedCount++;
+        if (!firstError) firstError = err.message;
         console.error('[alert] lỗi gửi email cảnh báo:', err.message);
       }
     }
@@ -136,6 +146,8 @@ class AlertService {
       sent: true,
       throttled: false,
       emailCount,
+      emailFailedCount,
+      firstError,
       webhookSent
     };
   }

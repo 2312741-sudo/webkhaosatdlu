@@ -400,10 +400,19 @@ class EmailReminderService {
         }
       }
 
-      if (providerCallCount > 0 && (deliveryMode === 'RESEND' || deliveryMode === 'BREVO')) {
-        await new Promise((resolve) => setTimeout(resolve, 550));
+      const providerConfig = this.getMailProviderConfig();
+      const willHitExternalApi =
+        deliveryMode === 'BREVO' ||
+        (deliveryMode === 'RESEND' &&
+          (!providerConfig.isSandbox ||
+            providerConfig.sandboxRecipients.includes(String(student.email || '').trim().toLowerCase())));
+
+      if (willHitExternalApi) {
+        if (providerCallCount > 0) {
+          await new Promise((resolve) => setTimeout(resolve, 550));
+        }
+        providerCallCount++;
       }
-      providerCallCount++;
 
       const subject = this.buildReminderSubject({
         surveyTitle: survey.title,

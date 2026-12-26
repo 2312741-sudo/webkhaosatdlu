@@ -1,3 +1,17 @@
+function getResendSandboxRecipients() {
+  const raw = (
+    process.env.RESEND_SANDBOX_EMAILS ||
+    process.env.ADMIN_EMAILS ||
+    '2312741@dlu.edu.vn'
+  ).trim();
+  return new Set(
+    raw
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+  );
+}
+
 /**
  * Kiểm tra nhà cung cấp gửi email đã được cấu hình.
  * Thứ tự ưu tiên: Brevo HTTP API -> Resend HTTP API -> SMTP -> SIMULATED
@@ -22,15 +36,23 @@ function getMailProviderConfig() {
   }
 
   if (process.env.RESEND_API_KEY && process.env.RESEND_API_KEY.trim()) {
+    const fromAddress = (
+      process.env.RESEND_FROM ||
+      process.env.MAIL_FROM ||
+      (senderEmail ? `${senderName} <${senderEmail}>` : 'DLU Survey <onboarding@resend.dev>')
+    ).trim();
+    const isSandbox = /@resend\.dev>?\s*$/i.test(fromAddress);
+    const sandboxRecipients = isSandbox ? [...getResendSandboxRecipients()] : [];
+
     return {
       provider: 'RESEND',
-      label: 'Resend HTTP API (HTTPS)',
+      label: isSandbox
+        ? `Resend HTTP API (Sandbox @resend.dev — gửi thật tới ${sandboxRecipients.join(', ')}, mô phỏng SV khác)`
+        : 'Resend HTTP API (HTTPS)',
       apiKey: process.env.RESEND_API_KEY.trim(),
-      fromAddress: (
-        process.env.RESEND_FROM ||
-        process.env.MAIL_FROM ||
-        (senderEmail ? `${senderName} <${senderEmail}>` : 'DLU Survey <onboarding@resend.dev>')
-      ).trim(),
+      fromAddress,
+      isSandbox,
+      sandboxRecipients,
       senderEmail,
       senderName
     };
@@ -109,6 +131,17 @@ async function dispatchEmail({ to, subject, html }) {
   }
 
   if (config.provider === 'RESEND') {
+    const cleanTo = String(to || '').trim().toLowerCase();
+    const sandboxSet = config.isSandbox ? getResendSandboxRecipients() : null;
+    if (config.isSandbox && sandboxSet && !sandboxSet.has(cleanTo)) {
+      return {
+        status: 'SIMULATED',
+        provider: 'RESEND',
+        previewUrl: `simulated://resend-sandbox/${encodeURIComponent(cleanTo)}/${Date.now()}`,
+        errorMessage: null
+      };
+    }
+
     try {
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
