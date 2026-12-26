@@ -29,9 +29,9 @@ export default function DashboardLayout({ children, title, subtitle, actionButto
   };
 
   return (
-    <div className="min-h-[calc(100vh-140px)] bg-dlu-bg flex flex-col md:flex-row">
+    <div className="min-h-[calc(100vh-140px)] bg-dlu-bg flex flex-col md:flex-row overflow-x-hidden">
       {/* 1. Left Sidebar Navigation for Staff / Admin */}
-      <aside className="w-full md:w-64 bg-[#143D31] text-white flex-shrink-0 border-r border-dlu-primary/40 p-4 sm:p-5 flex flex-col justify-between shadow-lg">
+      <aside className="hidden md:flex md:w-64 bg-[#143D31] text-white flex-shrink-0 border-r border-dlu-primary/40 p-4 sm:p-5 flex-col justify-between shadow-lg">
         <div className="space-y-6">
           {/* Institution Role Badge */}
           <div className="p-3 bg-[#0F5132] rounded-2xl border border-dlu-accent/30 flex items-center gap-3">
@@ -177,25 +177,27 @@ export default function DashboardLayout({ children, title, subtitle, actionButto
       </aside>
 
       {/* 2. Main Content Area */}
-      <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl">
-        {/* Page Header */}
-        {(title || actionButton) && (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-200">
-            <div>
-              <h1 className="text-xl sm:text-2xl font-black text-dlu-primary tracking-tight uppercase">
-                {title}
-              </h1>
-              {subtitle && (
-                <p className="text-xs sm:text-sm text-slate-500 mt-1 font-medium leading-relaxed">
-                  {subtitle}
-                </p>
-              )}
+      <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
+        <div className="max-w-6xl mx-auto">
+          {/* Page Header */}
+          {(title || actionButton) && (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-200">
+              <div className="min-w-0">
+                <h1 className="text-xl sm:text-2xl font-black text-dlu-primary tracking-tight uppercase">
+                  {title}
+                </h1>
+                {subtitle && (
+                  <p className="text-xs sm:text-sm text-slate-500 mt-1 font-medium leading-relaxed">
+                    {subtitle}
+                  </p>
+                )}
+              </div>
+              {actionButton && <div className="flex-shrink-0">{actionButton}</div>}
             </div>
-            {actionButton && <div>{actionButton}</div>}
-          </div>
-        )}
+          )}
 
-        {children}
+          {children}
+        </div>
       </main>
     </div>
   );

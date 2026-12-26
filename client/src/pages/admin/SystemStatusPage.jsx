@@ -458,7 +458,7 @@ export default function SystemStatusPage() {
                               </td>
                               <td className="py-2.5 px-3 text-right whitespace-nowrap">
                                 <Link
-                                  to={`/staff/surveys/${item.survey_id}/analytics`}
+                                  to={`/analytics/${item.survey_id}`}
                                   className="inline-flex items-center gap-1 text-dlu-primary hover:underline font-bold"
                                 >
                                   <BarChart3 className="w-3.5 h-3.5" />
