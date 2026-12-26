@@ -3,6 +3,7 @@ import { useNavigate, useParams, Link } from 'react-router-dom';
 import api from '../../services/api';
 import { useToast } from '../../contexts/ToastContext';
 import Modal from '../../components/common/Modal';
+import ReminderOffsetsEditor from '../../components/common/ReminderOffsetsEditor';
 import {
   toDateTimeLocalInput,
   fromDateTimeLocalInput,
@@ -14,12 +15,6 @@ import {
   Save,
   Eye
 } from 'lucide-react';
-
-const PRESET_OFFSETS = [
-  { hours: 72, label: '3 ngày trước hạn' },
-  { hours: 24, label: '1 ngày trước hạn' },
-  { hours: 3, label: '3 giờ trước hạn' }
-];
 
 export default function SurveyEditorPage() {
   const { id } = useParams();
@@ -113,16 +108,6 @@ export default function SurveyEditorPage() {
     setFormData({
       ...formData,
       targets: formData.targets.filter((_, i) => i !== index)
-    });
-  };
-
-  const toggleReminderOffset = (hours) => {
-    setFormData((prev) => {
-      const exists = prev.reminder_offsets.includes(hours);
-      const next = exists
-        ? prev.reminder_offsets.filter((h) => h !== hours)
-        : [...prev.reminder_offsets, hours].sort((a, b) => b - a);
-      return { ...prev, reminder_offsets: next };
     });
   };
 
@@ -406,43 +391,13 @@ export default function SurveyEditorPage() {
               </button>
             </div>
 
-            <label className="flex items-center gap-3 p-3 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer">
-              <input
-                type="checkbox"
-                checked={formData.reminder_enabled}
-                onChange={(e) => setFormData({ ...formData, reminder_enabled: e.target.checked })}
-                className="w-4 h-4 text-dlu-primary rounded"
-              />
-              <span className="text-xs font-semibold text-slate-800">
-                Tự động nhắc sinh viên chưa làm
-              </span>
-            </label>
-
-            {formData.reminder_enabled && (
-              <div className="flex flex-wrap items-center gap-3 pl-1">
-                {PRESET_OFFSETS.map((preset) => {
-                  const checked = formData.reminder_offsets.includes(preset.hours);
-                  return (
-                    <label
-                      key={preset.hours}
-                      className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition ${
-                        checked
-                          ? 'bg-emerald-50 border-dlu-primary/40 text-dlu-primary'
-                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleReminderOffset(preset.hours)}
-                        className="w-4 h-4 text-dlu-primary rounded"
-                      />
-                      <span>{preset.label}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            )}
+            <ReminderOffsetsEditor
+              enabled={formData.reminder_enabled}
+              onToggleEnabled={(checked) => setFormData((prev) => ({ ...prev, reminder_enabled: checked }))}
+              offsets={formData.reminder_offsets}
+              onChangeOffsets={(next) => setFormData((prev) => ({ ...prev, reminder_offsets: next }))}
+              onValidationError={toastError}
+            />
           </div>
 
           {/* Survey Target Audiences (Đối tượng áp dụng) */}

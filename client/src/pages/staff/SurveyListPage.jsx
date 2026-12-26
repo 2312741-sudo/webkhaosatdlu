@@ -5,6 +5,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import Badge from '../../components/common/Badge';
 import Modal from '../../components/common/Modal';
+import ReminderOffsetsEditor from '../../components/common/ReminderOffsetsEditor';
 import QRModal from '../../components/survey/QRModal';
 import DashboardLayout from '../../components/layout/DashboardLayout';
 import { 
@@ -56,6 +57,10 @@ export default function SurveyListPage() {
   const [testReminderEmail, setTestReminderEmail] = useState('');
   const [sendingTestReminder, setSendingTestReminder] = useState(false);
   const [onlyShowFailedStudents, setOnlyShowFailedStudents] = useState(false);
+  const [isEditingMilestones, setIsEditingMilestones] = useState(false);
+  const [milestoneEnabledDraft, setMilestoneEnabledDraft] = useState(true);
+  const [milestoneOffsetsDraft, setMilestoneOffsetsDraft] = useState([72, 24, 3]);
+  const [savingMilestones, setSavingMilestones] = useState(false);
 
   // Quick deadline edit modal states
   const [deadlineModalSurvey, setDeadlineModalSurvey] = useState(null);
@@ -203,6 +208,7 @@ export default function SurveyListPage() {
     setSelectedReminderSurvey(survey);
     setReminderDetails(null);
     setOnlyShowFailedStudents(false);
+    setIsEditingMilestones(false);
     setTestReminderEmail(user?.email || '2312741@dlu.edu.vn');
     setLoadingReminderDetails(true);
     try {
@@ -214,6 +220,44 @@ export default function SurveyListPage() {
       toastError(error.response?.data?.message || 'Không thể tải dữ liệu nhắc hạn của khảo sát.');
     } finally {
       setLoadingReminderDetails(false);
+    }
+  };
+
+  const handleStartEditMilestones = () => {
+    const s = reminderDetails?.survey;
+    const parsed = (s?.reminder_offsets || '72,24,3')
+      .split(',')
+      .map((x) => Number(x.trim()))
+      .filter((n) => Number.isInteger(n) && n >= 1 && n <= 720);
+    setMilestoneEnabledDraft(s?.reminder_enabled !== 0);
+    setMilestoneOffsetsDraft(parsed.length > 0 ? parsed.sort((a, b) => b - a) : [72, 24, 3]);
+    setIsEditingMilestones(true);
+  };
+
+  const handleSaveMilestones = async () => {
+    if (!selectedReminderSurvey) return;
+    if (milestoneEnabledDraft && milestoneOffsetsDraft.length === 0) {
+      toastError('Vui lòng chọn ít nhất 1 mốc nhắc hạn (giờ).');
+      return;
+    }
+
+    setSavingMilestones(true);
+    try {
+      await api.put(`/surveys/${selectedReminderSurvey.id}`, {
+        reminder_enabled: milestoneEnabledDraft ? 1 : 0,
+        reminder_offsets: milestoneOffsetsDraft.join(',')
+      });
+      const refreshRes = await api.get(`/reminders/survey/${selectedReminderSurvey.id}`);
+      if (refreshRes.data?.success) {
+        setReminderDetails(refreshRes.data.data);
+      }
+      setIsEditingMilestones(false);
+      fetchSurveys();
+      success('Đã cập nhật cấu hình mốc nhắc hạn.');
+    } catch (err) {
+      toastError(err.response?.data?.message || 'Không thể lưu mốc nhắc hạn.');
+    } finally {
+      setSavingMilestones(false);
     }
   };
 
@@ -594,16 +638,61 @@ export default function SurveyListPage() {
           return (
           <div className="space-y-5">
             {/* Trạng thái nhắc tự động theo mốc */}
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed">
-              {reminderDetails.survey?.reminder_enabled !== 0 ? (
-                <span>
-                  Nhắc tự động: <strong>đang bật</strong> — mốc {offsetText || '3 ngày, 1 ngày, 3 giờ'} trước hạn.
-                  {upcomingMilestone?.scheduled_at
-                    ? ` Lần nhắc tiếp theo: ${formatShortDt(upcomingMilestone.scheduled_at)} (mốc ${upcomingMilestone.label}).`
-                    : ' Chưa có mốc sắp chạy.'}
-                </span>
-              ) : (
-                <span>Nhắc tự động: <strong>đang tắt</strong>.</span>
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div>
+                  {reminderDetails.survey?.reminder_enabled !== 0 ? (
+                    <span>
+                      Nhắc tự động: <strong>đang bật</strong> — mốc {offsetText || '3 ngày, 1 ngày, 3 giờ'} trước hạn.
+                      {upcomingMilestone?.scheduled_at
+                        ? ` Lần nhắc tiếp theo: ${formatShortDt(upcomingMilestone.scheduled_at)} (mốc ${upcomingMilestone.label}).`
+                        : ' Chưa có mốc sắp chạy.'}
+                    </span>
+                  ) : (
+                    <span>Nhắc tự động: <strong>đang tắt</strong>.</span>
+                  )}
+                </div>
+                {(user?.role === 'ADMIN' || reminderDetails.survey?.created_by === user?.id) && !isEditingMilestones && (
+                  <button
+                    type="button"
+                    onClick={handleStartEditMilestones}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-bold transition cursor-pointer whitespace-nowrap flex-shrink-0"
+                  >
+                    <Settings className="w-3.5 h-3.5 text-dlu-primary" />
+                    <span>Chỉnh mốc nhắc</span>
+                  </button>
+                )}
+              </div>
+
+              {isEditingMilestones && (
+                <div className="pt-3 border-t border-slate-200 space-y-3">
+                  <ReminderOffsetsEditor
+                    enabled={milestoneEnabledDraft}
+                    onToggleEnabled={setMilestoneEnabledDraft}
+                    offsets={milestoneOffsetsDraft}
+                    onChangeOffsets={setMilestoneOffsetsDraft}
+                    onValidationError={toastError}
+                  />
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingMilestones(false)}
+                      disabled={savingMilestones}
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 cursor-pointer"
+                    >
+                      Hủy
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSaveMilestones}
+                      disabled={savingMilestones}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-dlu-primary hover:bg-dlu-hover text-white text-xs font-bold shadow-sm transition cursor-pointer disabled:opacity-50"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>{savingMilestones ? 'Đang lưu...' : 'Lưu mốc nhắc'}</span>
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
 

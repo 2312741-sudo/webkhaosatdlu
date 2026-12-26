@@ -601,6 +601,10 @@ async function runTests() {
   // 8.7 Nhắc hạn theo mốc (20h còn lại -> mốc 24h, bỏ qua bảo lưu, tắt reminder_enabled)
   await expectError(() => surveyService.updateSurvey(2, { reminder_offsets: '24,24' }, adminAuth.user), 400);
   await expectError(() => surveyService.updateSurvey(2, { reminder_offsets: '800' }, adminAuth.user), 400);
+  await expectError(() => surveyService.updateSurvey(2, { reminder_offsets: '168,120,72,48,24,3' }, adminAuth.user), 400);
+  const fiveMilestones = await surveyService.updateSurvey(2, { reminder_offsets: '168,72,48,24,3' }, adminAuth.user);
+  assert.strictEqual(fiveMilestones.reminder_offsets, '168,72,48,24,3', 'Phải cho phép cấu hình tối đa 5 mốc nhắc hạn tùy chỉnh');
+  await surveyService.updateSurvey(2, { reminder_offsets: '72,24,3' }, adminAuth.user);
 
   const previewEmail = await emailReminderService.buildReminderPreview(2);
   assert(previewEmail.html.includes('Nguyễn Văn A'), 'Email xem trước phải dùng tên Nguyễn Văn A');
