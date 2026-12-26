@@ -93,16 +93,15 @@ function seed() {
     2,
     1,
     'PUBLISHED',
-    '2025-09-01 00:00:00',
-    '2026-12-31 23:59:59',
+    '2025-09-01T00:00:00+07:00',
+    '2026-12-31T23:59:59+07:00',
     0,
     'dlu-cntt-hk1-2025'
   );
 
   // Survey 2: Library & Study space survey (Sắp đến hạn: còn 48 giờ tính từ thời điểm khởi tạo)
   const in48Hours = new Date(Date.now() + 48 * 3600 * 1000);
-  const pad = (n) => String(n).padStart(2, '0');
-  const survey2EndTime = `${in48Hours.getFullYear()}-${pad(in48Hours.getMonth() + 1)}-${pad(in48Hours.getDate())} ${pad(in48Hours.getHours())}:${pad(in48Hours.getMinutes())}:${pad(in48Hours.getSeconds())}`;
+  const survey2EndTime = in48Hours.toISOString();
 
   insertSurvey.run(
     2,
@@ -111,7 +110,7 @@ function seed() {
     3,
     null,
     'PUBLISHED',
-    '2025-10-01 00:00:00',
+    '2025-10-01T00:00:00+07:00',
     survey2EndTime,
     0,
     'dlu-thuvien-2025'
@@ -125,8 +124,8 @@ function seed() {
     2,
     1,
     'DRAFT',
-    '2026-09-01 00:00:00',
-    '2026-10-15 23:59:59',
+    '2026-09-01T00:00:00+07:00',
+    '2026-10-15T23:59:59+07:00',
     0,
     'dlu-jobfair-2026-draft'
   );

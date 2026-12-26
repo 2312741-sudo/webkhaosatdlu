@@ -5,6 +5,17 @@ const DUPLICATE_MESSAGE = 'Bạn đã hoàn thành khảo sát này trước đ�
 const MAX_TEXT_ANSWER_LENGTH = 5000;
 
 class ResponseService {
+  parseDeadlineDate(value) {
+    if (!value) return null;
+    const str = String(value).trim();
+    let normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(str) ? str.replace(' ', 'T') : str;
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(normalized)) {
+      normalized += '+07:00';
+    }
+    const d = new Date(normalized);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
   /**
    * Lấy thông tin Khoa / Lớp / Khóa / Trạng thái học tập mới nhất của sinh viên từ CSDL
    */
@@ -102,11 +113,12 @@ class ResponseService {
     for (const survey of surveys) {
       if (this.isStudentEligible(survey.id, profile)) {
         survey.has_submitted = !!survey.response_id;
-        const hoursRemaining = survey.end_time
-          ? Math.round((new Date(survey.end_time).getTime() - Date.now()) / 3600000)
+        const parsedEnd = this.parseDeadlineDate(survey.end_time);
+        const hoursRemaining = parsedEnd
+          ? Math.round((parsedEnd.getTime() - Date.now()) / 3600000)
           : null;
         survey.hours_remaining = hoursRemaining;
-        survey.is_expired = Boolean(survey.end_time && new Date(survey.end_time).getTime() <= Date.now());
+        survey.is_expired = Boolean(parsedEnd && parsedEnd.getTime() <= Date.now());
         survey.is_expiring_soon = Boolean(
           survey.status === 'PUBLISHED' &&
           !survey.has_submitted &&
@@ -301,10 +313,12 @@ class ResponseService {
 
     // Kiểm tra thời hạn nếu có
     const now = new Date();
-    if (survey.start_time && new Date(survey.start_time) > now) {
+    const parsedStart = this.parseDeadlineDate(survey.start_time);
+    const parsedEnd = this.parseDeadlineDate(survey.end_time);
+    if (parsedStart && parsedStart > now) {
       throw { statusCode: 400, message: 'Khảo sát chưa đến thời gian bắt đầu.' };
     }
-    if (survey.end_time && new Date(survey.end_time) < now) {
+    if (parsedEnd && parsedEnd < now) {
       throw { statusCode: 400, message: 'Khảo sát đã hết thời hạn nhận phản hồi.' };
     }
 

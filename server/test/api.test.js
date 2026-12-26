@@ -814,6 +814,64 @@ async function runTests() {
   const staffSurveyCountAfter = Number(db.get('SELECT COUNT(*) as cnt FROM surveys WHERE created_by = 2').cnt);
   assert.strictEqual(staffSurveyCountAfter, 0, 'Khảo sát của Cán bộ đã xóa phải được chuyển sang Admin');
   console.log(`  - Mặc định ALERT_EMAILS, Resend Sandbox & xóa Cán bộ chuyển quyền ${staffSurveyCountBefore} khảo sát sang Admin OK`);
+
+  // Kiểm tra tính đúng thời gian còn lại thực tế & múi giờ UTC+7 trong email nhắc hạn
+  const fixedNow = Date.parse('2026-12-26T07:00:00.000Z'); // 14:00 26/12/2026 UTC+7
+  assert.strictEqual(
+    emailReminderService.parseDate('2026-12-27 14:00:00').toISOString(),
+    '2026-12-27T07:00:00.000Z',
+    'Chuỗi ngày giờ không có offset phải được hiểu theo giờ Việt Nam UTC+7'
+  );
+  assert(
+    emailReminderService.buildReminderSubject({
+      surveyTitle: 'Test',
+      endTime: new Date(fixedNow + 48 * 3600000).toISOString(),
+      offsetHours: 72,
+      triggerType: 'AUTO_CRON',
+      nowMs: fixedNow
+    }).includes('Còn 2 ngày để hoàn thành'),
+    'Còn 48h không được ghi sai thành Còn 3 ngày'
+  );
+  assert(
+    emailReminderService.buildReminderSubject({
+      surveyTitle: 'Test',
+      endTime: new Date(fixedNow + (24 * 60 + 10) * 60000).toISOString(),
+      offsetHours: 72,
+      triggerType: 'AUTO_CRON',
+      nowMs: fixedNow
+    }).includes('Còn 1 ngày để hoàn thành'),
+    'Còn 24h 10p phải ghi Còn 1 ngày'
+  );
+  assert(
+    emailReminderService.buildReminderSubject({
+      surveyTitle: 'Test',
+      endTime: new Date(fixedNow + 36 * 3600000).toISOString(),
+      offsetHours: 72,
+      triggerType: 'AUTO_CRON',
+      nowMs: fixedNow
+    }).includes('Còn 1 ngày 12 giờ để hoàn thành'),
+    'Còn 36h phải ghi Còn 1 ngày 12 giờ'
+  );
+  assert(
+    emailReminderService.buildReminderSubject({
+      surveyTitle: 'Test',
+      endTime: new Date(fixedNow + 20 * 3600000).toISOString(),
+      offsetHours: 24,
+      triggerType: 'AUTO_CRON',
+      nowMs: fixedNow
+    }).includes('Còn 20 giờ để hoàn thành'),
+    'Còn 20h phải ghi Còn 20 giờ'
+  );
+  const remHtml = emailReminderService.buildReminderEmailHtml({
+    studentName: 'Nguyễn Thanh Tâm',
+    studentCode: '2312741',
+    surveyTitle: 'Khảo sát Thư viện',
+    endTime: new Date(fixedNow + 24 * 3600000).toISOString(),
+    surveyLink: 'https://example.com',
+    nowMs: fixedNow
+  });
+  assert(remHtml.includes('Thời gian còn lại: <strong>Còn 1 ngày</strong>'), 'Nội dung email phải hiển thị rõ Thời gian còn lại thực tế');
+  console.log('  - Tính đúng thời gian còn lại thực tế & chuẩn múi giờ UTC+7 trong email nhắc hạn OK');
   console.log('Module 9 PASS\n');
 
   console.log('Tất cả 10 nhóm kiểm thử đã qua.');

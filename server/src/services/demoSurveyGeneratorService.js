@@ -756,8 +756,8 @@ class DemoSurveyGeneratorService {
         let justCreated = false;
 
         if (!surveyRow) {
-          const startTime = formatSqlDateTime(new Date(nowMs + def.startOffsetDays * dayMs));
-          const endTime = formatSqlDateTime(new Date(nowMs + def.endOffsetDays * dayMs));
+          const startTime = new Date(nowMs + def.startOffsetDays * dayMs).toISOString();
+          const endTime = new Date(nowMs + def.endOffsetDays * dayMs).toISOString();
           const facultyId = def.scope === 'FACULTY_CNTT' ? cnttFacultyId : null;
 
           const res = insertSurveyStmt.run(

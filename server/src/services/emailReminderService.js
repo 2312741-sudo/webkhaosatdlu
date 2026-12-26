@@ -18,9 +18,33 @@ class EmailReminderService {
   parseDate(value) {
     if (!value) return null;
     const str = String(value).trim();
-    const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(str) ? str.replace(' ', 'T') : str;
+    let normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(str) ? str.replace(' ', 'T') : str;
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(normalized)) {
+      normalized += '+07:00';
+    }
     const d = new Date(normalized);
     return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  formatRemainingTimeVi(endTime, nowMs = Date.now()) {
+    const parsedEnd = this.parseDate(endTime);
+    if (!parsedEnd) return null;
+    const diffMs = parsedEnd.getTime() - nowMs;
+    if (diffMs <= 0) return null;
+
+    const totalMinutes = Math.max(1, Math.round(diffMs / 60000));
+    if (totalMinutes < 60) {
+      return `${totalMinutes} phút`;
+    }
+
+    const totalHours = Math.max(1, Math.round(diffMs / 3600000));
+    if (totalHours < 24) {
+      return `${totalHours} giờ`;
+    }
+
+    const days = Math.floor(totalHours / 24);
+    const remHours = totalHours % 24;
+    return remHours === 0 ? `${days} ngày` : `${days} ngày ${remHours} giờ`;
   }
 
   getMailProviderConfig() {
@@ -78,15 +102,20 @@ class EmailReminderService {
     return Math.min(...due);
   }
 
-  buildReminderSubject({ surveyTitle, offsetHours = null, triggerType = 'MANUAL_STAFF' }) {
+  buildReminderSubject({ surveyTitle, endTime = null, offsetHours = null, triggerType = 'MANUAL_STAFF', nowMs = Date.now() }) {
+    const remainingLabel = endTime ? this.formatRemainingTimeVi(endTime, nowMs) : null;
+    if (remainingLabel) {
+      return `[Khảo sát DLU] Còn ${remainingLabel} để hoàn thành: ${surveyTitle}`;
+    }
     if (triggerType === 'AUTO_CRON' && offsetHours !== null && offsetHours !== undefined) {
       return `[Khảo sát DLU] Còn ${this.formatOffsetLabel(offsetHours)} để hoàn thành: ${surveyTitle}`;
     }
     return `[Khảo sát DLU] Nhắc hoàn thành khảo sát: ${surveyTitle}`;
   }
 
-  buildReminderEmailHtml({ studentName, studentCode, surveyTitle, endTime, surveyLink }) {
+  buildReminderEmailHtml({ studentName, studentCode, surveyTitle, endTime, surveyLink, nowMs = Date.now() }) {
     const deadlineStr = this.formatDeadlineVi(endTime);
+    const remainingLabel = this.formatRemainingTimeVi(endTime, nowMs);
 
     return `
       <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #d1d5db;border-radius:8px;overflow:hidden;background:#ffffff;">
@@ -100,6 +129,7 @@ class EmailReminderService {
           <div style="background:#f8fafc;border-left:4px solid #1B4D3E;padding:14px 16px;border-radius:6px;margin:16px 0;">
             <div style="font-size:15px;font-weight:700;color:#111827;margin-bottom:6px;">${surveyTitle}</div>
             <div style="font-size:13px;color:#374151;">Hạn chót: <strong>${deadlineStr}</strong></div>
+            ${remainingLabel ? `<div style="font-size:13px;color:#b45309;margin-top:4px;">Thời gian còn lại: <strong>Còn ${remainingLabel}</strong></div>` : ''}
           </div>
           <p>Khi nộp phiếu, bạn có thể chọn gửi kèm danh tính hoặc gửi ẩn danh.</p>
           <div style="text-align:center;margin:22px 0;">
@@ -137,6 +167,7 @@ class EmailReminderService {
     return {
       subject: this.buildReminderSubject({
         surveyTitle: survey.title,
+        endTime: survey.end_time,
         offsetHours: sampleOffset,
         triggerType: 'AUTO_CRON'
       }),
@@ -416,6 +447,7 @@ class EmailReminderService {
 
       const subject = this.buildReminderSubject({
         surveyTitle: survey.title,
+        endTime: survey.end_time,
         offsetHours: validTrigger === 'AUTO_CRON' ? offsetHours : null,
         triggerType: validTrigger
       });
@@ -511,7 +543,11 @@ class EmailReminderService {
     }
 
     const surveyLink = `${this.getClientBaseUrl()}/survey/${survey.access_token || survey.id}`;
-    const subject = this.buildReminderSubject({ surveyTitle: survey.title, triggerType: 'MANUAL_STAFF' });
+    const subject = this.buildReminderSubject({
+      surveyTitle: survey.title,
+      endTime: survey.end_time,
+      triggerType: 'MANUAL_STAFF'
+    });
     const html = this.buildReminderEmailHtml({
       studentName: actorUser?.fullName || 'Cán bộ / Sinh viên DLU',
       studentCode: actorUser?.studentCode || '',
